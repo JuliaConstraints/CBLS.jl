@@ -1,7 +1,9 @@
 """
     MOIRegular{L <: ConstraintCommons.AbstractAutomaton} <: AbstractVectorSet
 
-DOCSTRING
+MOI carrier requiring the variable vector, read as a word, to be accepted by
+`language::AbstractAutomaton`. Store the automaton and scope dimension; model
+insertion copies the automaton before binding the Constraints.jl regular penalty.
 """
 struct MOIRegular{L <: ConstraintCommons.AbstractAutomaton} <: MOI.AbstractVectorSet
     language::L
@@ -18,11 +20,11 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIRegular)
     function e(x; kwargs...)
         new_kwargs = merge(kwargs, Dict(:language => set.language))
-        return error_f(USUAL_CONSTRAINTS[:regular])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:regular])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV, MOIRegular{typeof(set.language)}}(cidx)
@@ -36,10 +38,10 @@ end
 Ensures that a sequence `x` (interpreted as a word) is accepted by the regular language represented by a given automaton. This constraint verifies the compliance of `x` with the language rules encoded within the `automaton` parameter, which must be an instance of `<:AbstractAutomaton`.
 
 ```julia
-@constraint(model, X in RegularConstraint(; language))
+@constraint(model, X in Regular(; language))
 ```
 """
-struct Regular{L <: ConstraintCommons.AbstractAutomaton} <: JuMP.AbstractVectorSet
+struct Regular{L <: ConstraintCommons.AbstractAutomaton} <: CBLSVectorSet
     language::L
 
     function Regular(; language)
@@ -47,7 +49,7 @@ struct Regular{L <: ConstraintCommons.AbstractAutomaton} <: JuMP.AbstractVectorS
     end
 end
 
-function JuMP.moi_set(set::Regular, dim::Int)
+function _moi_set(set::Regular, dim::Int)
     return MOIRegular(set.language, dim)
 end
 
@@ -77,7 +79,7 @@ end
     @constraint(model, X in Regular(; language = a))
 
     optimize!(model)
-    @info "Regular" value.(X)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

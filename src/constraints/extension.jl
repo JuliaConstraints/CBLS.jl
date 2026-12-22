@@ -1,7 +1,10 @@
 """
     MOIExtension{T <: Number, V <: Union{Vector{Vector{T}}, Tuple{Vector{T}, Vector{T}}}} <: MOI.AbstractVectorSet
 
-    DOCSTRING
+MOI extension-table carrier storing supported/conflicting tuple data in
+`pair_vars` and the scope dimension. The constructor infers the numeric element
+type from the first stored tuple; empty data is therefore not accepted by this
+constructor. Insertion copies the data before binding the extension penalty.
 """
 struct MOIExtension{
     T <: Number, V <: Union{Vector{Vector{T}}, Tuple{Vector{T}, Vector{T}}}} <:
@@ -22,12 +25,12 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIExtension)
     pair_vars = set.pair_vars
     function e(x; kwargs...)
         new_kwargs = merge(kwargs, Dict(:pair_vars => set.pair_vars))
-        return error_f(USUAL_CONSTRAINTS[:extension])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:extension])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     ET = eltype(first(typeof(pair_vars) <: Tuple ? first(pair_vars) : pair_vars))
@@ -35,14 +38,14 @@ function MOI.add_constraint(
 end
 
 function Base.copy(set::MOIExtension)
-    return MOIExtension(copy(set.pair_vars), copy(set.dimension))
+    return MOIExtension(deepcopy(set.pair_vars), copy(set.dimension))
 end
 
 """
 Global constraint enforcing that the tuple `x` matches a configuration within the supports set `pair_vars[1]` or does not match any configuration within the conflicts set `pair_vars[2]`. It embodies the logic: `x ∈ pair_vars[1] || x ∉ pair_vars[2]`, providing a comprehensive way to define valid (supported) and invalid (conflicted) tuples for constraint satisfaction problems. This constraint is versatile, allowing for the explicit delineation of both acceptable and unacceptable configurations.
 """
 struct Extension{T <: Number, V <: Union{Vector{Vector{T}}, Tuple{Vector{T}, Vector{T}}}} <:
-       JuMP.AbstractVectorSet
+       CBLSVectorSet
     pair_vars::V
 
     function Extension(pair_vars)
@@ -53,14 +56,16 @@ end
 
 Extension(; pair_vars) = Extension(pair_vars)
 
-function JuMP.moi_set(set::Extension, dim::Int)
+function _moi_set(set::Extension, dim::Int)
     return MOIExtension(set.pair_vars, dim)
 end
 
 """
     MOISupports{T <: Number, V <: Vector{Vector{T}}} <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI positive table carrier with a nonempty vector of supported tuples and a
+scope dimension. The numeric type is inferred from the first tuple. Insertion
+deep-copies the table before candidate membership checks.
 """
 struct MOISupports{T <: Number, V <: Vector{Vector{T}}} <: MOI.AbstractVectorSet
     pair_vars::V
@@ -79,11 +84,11 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOISupports)
     function e(x; kwargs...)
         new_kwargs = merge(kwargs, Dict(:pair_vars => set.pair_vars))
-        return error_f(USUAL_CONSTRAINTS[:supports])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:supports])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     ET = eltype(first(set.pair_vars))
@@ -91,7 +96,7 @@ function MOI.add_constraint(
 end
 
 function Base.copy(set::MOISupports)
-    return MOISupports(copy(set.pair_vars), copy(set.dimension))
+    return MOISupports(deepcopy(set.pair_vars), copy(set.dimension))
 end
 
 """
@@ -101,7 +106,7 @@ Global constraint ensuring that the tuple `x` matches a configuration listed wit
 @constraint(model, X in Supports(; pair_vars))
 ```
 """
-struct Supports{T <: Number, V <: Vector{Vector{T}}} <: JuMP.AbstractVectorSet
+struct Supports{T <: Number, V <: Vector{Vector{T}}} <: CBLSVectorSet
     pair_vars::V
 
     function Supports(; pair_vars)
@@ -110,14 +115,16 @@ struct Supports{T <: Number, V <: Vector{Vector{T}}} <: JuMP.AbstractVectorSet
     end
 end
 
-function JuMP.moi_set(set::Supports, dim::Int)
+function _moi_set(set::Supports, dim::Int)
     return MOISupports(set.pair_vars, dim)
 end
 
 """
     MOIConflicts{T <: Number, V <: Vector{Vector{T}}} <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI negative table carrier with a nonempty vector of forbidden tuples and a
+scope dimension. The numeric type is inferred from the first tuple. Insertion
+deep-copies the table before candidate conflict checks.
 """
 struct MOIConflicts{T <: Number, V <: Vector{Vector{T}}} <:
        MOI.AbstractVectorSet
@@ -137,11 +144,11 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIConflicts)
     function e(x; kwargs...)
         new_kwargs = merge(kwargs, Dict(:pair_vars => set.pair_vars))
-        return error_f(USUAL_CONSTRAINTS[:conflicts])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:conflicts])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     ET = eltype(first(set.pair_vars))
@@ -149,7 +156,7 @@ function MOI.add_constraint(
 end
 
 function Base.copy(set::MOIConflicts)
-    return MOIConflicts(copy(set.pair_vars), copy(set.dimension))
+    return MOIConflicts(deepcopy(set.pair_vars), copy(set.dimension))
 end
 
 """
@@ -159,7 +166,7 @@ Global constraint ensuring that the tuple `x` does not match any configuration l
 @constraint(model, X in Conflicts(; pair_vars))
 ```
 """
-struct Conflicts{T <: Number, V <: Vector{Vector{T}}} <: JuMP.AbstractVectorSet
+struct Conflicts{T <: Number, V <: Vector{Vector{T}}} <: CBLSVectorSet
     pair_vars::V
 
     function Conflicts(; pair_vars)
@@ -168,7 +175,7 @@ struct Conflicts{T <: Number, V <: Vector{Vector{T}}} <: JuMP.AbstractVectorSet
     end
 end
 
-function JuMP.moi_set(set::Conflicts, dim::Int)
+function _moi_set(set::Conflicts, dim::Int)
     return MOIConflicts(set.pair_vars, dim)
 end
 
@@ -191,7 +198,7 @@ end
         X_Conflicts in Conflicts(; pair_vars = [[1, 2, 1, 4, 5], [1, 2, 3, 5, 5]]))
 
     optimize!(model)
-    @info "Extension" value.(X) value.(Y) value.(X_Supports) value.(X_Conflicts)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

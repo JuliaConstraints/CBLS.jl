@@ -1,7 +1,9 @@
 """
     MOIOrdered{F <: Function, T <: Number, V <: Vector{T}} <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI ordered-sequence carrier storing adjacent comparison `op`, optional paired
+constants `pair_vars`, and scope dimension. An empty paired vector is omitted
+from the backend penalty's keyword arguments.
 """
 struct MOIOrdered{F <: Function, T <: Number, V <: Vector{T}} <:
        MOI.AbstractVectorSet
@@ -22,7 +24,7 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIOrdered)
     function e(x; kwargs...)
         d = if isempty(set.pair_vars)
@@ -31,7 +33,7 @@ function MOI.add_constraint(
             Dict(:op => set.op, :pair_vars => set.pair_vars)
         end
         new_kwargs = merge(kwargs, d)
-        return error_f(USUAL_CONSTRAINTS[:ordered])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:ordered])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{
@@ -39,14 +41,14 @@ function MOI.add_constraint(
 end
 
 function Base.copy(set::MOIOrdered)
-    return MOIOrdered(copy(set.op), copy(set.pair_vars), copy(set.dimension))
+    return MOIOrdered(deepcopy(set.op), deepcopy(set.pair_vars), copy(set.dimension))
 end
 
 """
 Global constraint ensuring that the variables are ordered according to `op`.
 """
 struct Ordered{F <: Function, T <: Number, V <: Vector{T}} <:
-       JuMP.AbstractVectorSet
+       CBLSVectorSet
     op::F
     pair_vars::V
 
@@ -59,7 +61,7 @@ function Ordered(; op = ≤, pair_vars = Vector{Number}())
     return Ordered(op, pair_vars)
 end
 
-function JuMP.moi_set(set::Ordered, dim::Int)
+function _moi_set(set::Ordered, dim::Int)
     return MOIOrdered(set.op, set.pair_vars, dim)
 end
 
@@ -77,7 +79,7 @@ end
     @constraint(model, Y in Ordered(; op = <))
 
     optimize!(model)
-    @info "Ordered" value.(X) value.(Y)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

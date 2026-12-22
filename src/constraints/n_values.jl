@@ -1,7 +1,9 @@
 """
     MOINValues{F <: Function, T1 <: Number, T2 <: Number, V <: Vector{T2}} <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI distinct-value-count carrier storing comparison `op`, target `val`, excluded
+values `vals`, and scope dimension. Empty exclusions become `nothing`; insertion
+copies nonempty exclusions when binding the Constraints.jl nvalues penalty.
 """
 struct MOINValues{F <: Function, T1 <: Number, T2 <: Number, V <: Vector{T2}} <:
        MOI.AbstractVectorSet
@@ -22,29 +24,26 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOINValues)
     vals = isempty(set.vals) ? nothing : set.vals
-    function e(x; kwargs...)
-        d = Dict(:op => set.op, :val => set.val)
-        isnothing(vals) && (d[:vals] = vals)
-        new_kwargs = merge(kwargs, d)
-        return error_f(USUAL_CONSTRAINTS[:nvalues])(x; new_kwargs...)
-    end
+    e = Constraints.bind_penalty(Constraints.penalty_f(USUAL_CONSTRAINTS[:nvalues]);
+        op = set.op, val = set.val, vals = isnothing(vals) ? nothing : copy(vals))
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV,
         MOINValues{typeof(set.op), typeof(set.val), eltype(set.vals), typeof(set.vals)}}(cidx)
 end
 
 function Base.copy(set::MOINValues)
-    return MOINValues(copy(set.op), copy(set.val), copy(set.vals), copy(set.dimension))
+    return MOINValues(
+        deepcopy(set.op), deepcopy(set.val), deepcopy(set.vals), copy(set.dimension))
 end
 
 """
 Global constraint ensuring that the number of distinct values in `X` satisfies the given condition.
 """
 struct NValues{F <: Function, T1 <: Number, T2 <: Number, V <: Vector{T2}} <:
-       JuMP.AbstractVectorSet
+       CBLSVectorSet
     op::F
     val::T1
     vals::V
@@ -56,7 +55,7 @@ end
 
 NValues(; op = ==, val, vals = Vector{Number}()) = NValues(op, val, vals)
 
-function JuMP.moi_set(set::NValues, dim::Int)
+function _moi_set(set::NValues, dim::Int)
     vals = isnothing(set.vals) ? Vector{Number}() : set.vals
     return MOINValues(set.op, set.val, vals, dim)
 end
@@ -77,7 +76,7 @@ end
     @constraint(model, Z in NValues(; op = <=, val = 5, vals = [1, 2]))
 
     optimize!(model)
-    @info "NValues" value.(X) value.(Y) value.(Z)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

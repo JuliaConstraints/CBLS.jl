@@ -1,7 +1,9 @@
 """
     MOIAllEqual <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI carrier for the Constraints.jl all-equal penalty, with pairwise operation
+`op`, optional paired constants `pair_vars`, optional target `val`, and scope
+dimension. Parameters are retained by the constructor and copied at insertion.
 """
 struct MOIAllEqual{F <: Function, T1 <: Number, T2 <: Union{Nothing, Number}} <:
        MOI.AbstractVectorSet
@@ -22,12 +24,12 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIAllEqual)
     function e(x; kwargs...)
         new_kwargs = merge(
             kwargs, Dict(:op => set.op, :pair_vars => set.pair_vars, :val => set.val))
-        return error_f(USUAL_CONSTRAINTS[:all_equal])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:all_equal])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV, MOIAllEqual{typeof(set.op), eltype(set.pair_vars), typeof(set.val)}}(cidx)
@@ -35,7 +37,7 @@ end
 
 function Base.copy(set::MOIAllEqual)
     return MOIAllEqual(
-        copy(set.op), copy(set.pair_vars), copy(set.val), copy(set.dimension))
+        deepcopy(set.op), deepcopy(set.pair_vars), deepcopy(set.val), copy(set.dimension))
 end
 
 """
@@ -46,7 +48,7 @@ Global constraint ensuring that all the values of `X` are all equal.
 ```
 """
 struct AllEqual{F <: Function, T1 <: Number, T2 <: Union{Nothing, Number}} <:
-       JuMP.AbstractVectorSet
+       CBLSVectorSet
     op::F
     pair_vars::Vector{T1}
     val::T2
@@ -61,7 +63,7 @@ function AllEqual(; op::F = +, pair_vars::Vector{T1} = Vector{Number}(),
     return AllEqual(op, pair_vars, val)
 end
 
-JuMP.moi_set(set::AllEqual, dim::Int) = MOIAllEqual(set.op, set.pair_vars, set.val, dim)
+_moi_set(set::AllEqual, dim::Int) = MOIAllEqual(set.op, set.pair_vars, set.val, dim)
 
 @testitem "All Equal" tags=[:usual, :constraints, :all_equal] default_imports=false begin
     using CBLS
@@ -80,7 +82,7 @@ JuMP.moi_set(set::AllEqual, dim::Int) = MOIAllEqual(set.op, set.pair_vars, set.v
     @constraint(model, X4 in AllEqual(; op = *, val = 1, pair_vars = [1, 2, 3, 4]))
 
     optimize!(model)
-    @info "All Equal" value.(X1) value.(X2) value.(X3) value.(X4)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end
