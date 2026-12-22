@@ -1,7 +1,9 @@
 """
     MOIMaximum {F <: Function, T <: Number} <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI maximum carrier comparing the maximum of the variable scope with `val` using
+`op`. Store comparison, target, and vector dimension; insertion binds the
+Constraints.jl maximum penalty without evaluating a candidate.
 """
 struct MOIMaximum{F <: Function, T <: Number} <: MOI.AbstractVectorSet
     op::F
@@ -20,18 +22,18 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIMaximum)
     function e(x; kwargs...)
         new_kwargs = merge(kwargs, Dict(:op => set.op, :val => set.val))
-        return error_f(USUAL_CONSTRAINTS[:maximum])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:maximum])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV, MOIMaximum{typeof(set.op), typeof(set.val)}}(cidx)
 end
 
 function Base.copy(set::MOIMaximum)
-    return MOIMaximum(copy(set.op), copy(set.val), copy(set.dimension))
+    return MOIMaximum(deepcopy(set.op), deepcopy(set.val), copy(set.dimension))
 end
 
 """
@@ -41,7 +43,7 @@ Global constraint ensuring that the maximum value in the tuple `x` satisfies the
 @constraint(model, X in Maximum(; op = ==, val))
 ```
 """
-struct Maximum{F <: Function, T <: Number} <: JuMP.AbstractVectorSet
+struct Maximum{F <: Function, T <: Number} <: CBLSVectorSet
     op::F
     val::T
 
@@ -52,7 +54,7 @@ end
 
 Maximum(; op::F = ==, val::T) where {F <: Function, T <: Number} = Maximum(op, val)
 
-function JuMP.moi_set(set::Maximum, dim::Int)
+function _moi_set(set::Maximum, dim::Int)
     return MOIMaximum(set.op, set.val, dim)
 end
 
@@ -68,7 +70,7 @@ end
     @constraint(model, X in Maximum(; op = ==, val = 5))
 
     optimize!(model)
-    @info "Maximum" value.(X)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

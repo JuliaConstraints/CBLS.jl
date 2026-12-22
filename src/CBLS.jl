@@ -2,17 +2,18 @@ module CBLS
 
 using ConstraintCommons
 using ConstraintDomains
+using ConstraintProgrammingExtensions
 using Constraints
 using Intervals
-using JuMP
 using Lazy
 using LocalSearchSolvers
 using MathOptInterface
-using Pkg
 using TestItems
 
 # Const
 const LS = LocalSearchSolvers
+const _SOLVER_VERSION = "v" * string(pkgversion(LS))
+const CPE = ConstraintProgrammingExtensions
 const MOI = MathOptInterface
 const MOIU = MOI.Utilities
 
@@ -27,11 +28,14 @@ const CI = MOI.ConstraintIndex
 # MOI types
 const VAR_TYPES = Union{MOI.ZeroOne, MOI.Integer}
 
+"""A dimension-independent CBLS constraint, adapted to JuMP when it is loaded."""
+abstract type CBLSVectorSet end
+
 # Export: domain
 export DiscreteSet
 
 # Export: Constraints
-export Error
+export Penalty
 export Intention, Predicate
 
 export AllDifferent
@@ -85,6 +89,10 @@ include("constraints/regular.jl")
 include("constraints/sum.jl")
 
 include("objectives.jl")
+include("penalty_selection.jl")
+include("registry.jl")
 include("results.jl")
+include("generated_optimizer.jl")
+export FacadeContract, StrategyOptimizer, @optimizer_family
 
 end

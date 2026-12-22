@@ -1,9 +1,10 @@
 """
     MOIChannel <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI carrier for channeling with mode `dim`, optional distinguished index `id`,
+and vector `dimension`. `id=0` is translated to an unspecified index by the
+backend. Channel semantics and penalty are supplied by Constraints.jl.
 """
-
 struct MOIChannel{D <: Integer, I <: Integer} <: MOI.AbstractVectorSet
     dim::D
     id::I
@@ -20,12 +21,12 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIChannel)
     id = iszero(set.id) ? nothing : set.id
     function e(x; kwargs...)
         new_kwargs = merge(kwargs, Dict(:dim => set.dim, :id => id))
-        return error_f(USUAL_CONSTRAINTS[:channel])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:channel])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV, MOIChannel{typeof(set.dim), typeof(set.id)}}(cidx)
@@ -36,14 +37,17 @@ function Base.copy(set::MOIChannel)
 end
 
 """
-Global constraint ensuring that the values of `X` are a channel.
+    Channel(; dim=1, id=0)
+
+JuMP channel constraint whose mode and optional distinguished index are passed
+to the Constraints.jl channel error. `id=0` means no explicit index. The
+constructor stores the parameters; it does not validate a candidate vector.
 
 ```julia
 @constraint(model, X in Channel())
 ```
 """
-
-struct Channel{D <: Integer, I <: Integer} <: JuMP.AbstractVectorSet
+struct Channel{D <: Integer, I <: Integer} <: CBLSVectorSet
     dim::D
     id::I
 
@@ -56,7 +60,7 @@ function Channel(; dim::D = 1, id::I = 0) where {D <: Integer, I <: Integer}
     return Channel(dim, id)
 end
 
-JuMP.moi_set(set::Channel, dim_moi::Int) = MOIChannel(set.dim, set.id, dim_moi)
+_moi_set(set::Channel, dim_moi::Int) = MOIChannel(set.dim, set.id, dim_moi)
 
 @testitem "Channel" tags=[:usual, :constraints, :channel] default_imports=false begin
     using CBLS
@@ -74,7 +78,7 @@ JuMP.moi_set(set::Channel, dim_moi::Int) = MOIChannel(set.dim, set.id, dim_moi)
 
     optimize!(model)
 
-    @info "Channel" value.(X) value.(Y) value.(Z)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

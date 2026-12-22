@@ -1,7 +1,9 @@
 """
     MOIElement{I <: Integer, F <: Function, T <: Union{Nothing, Number}} <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI element carrier storing selected position `id`, comparison `op`, target
+`val`, and vector dimension. The backend maps `id=0` to an unspecified position
+for the Constraints.jl element penalty. No candidate is evaluated at construction.
 """
 struct MOIElement{I <: Integer, F <: Function, T <: Union{Nothing, Number}} <:
        MOI.AbstractVectorSet
@@ -22,30 +24,31 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIElement)
     id = iszero(set.id) ? nothing : set.id
     function e(x; kwargs...)
         new_kwargs = merge(kwargs, Dict(:id => id, :op => set.op, :val => set.val))
-        return error_f(USUAL_CONSTRAINTS[:element])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:element])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV, MOIElement{typeof(set.id), typeof(set.op), typeof(set.val)}}(cidx)
 end
 
 function Base.copy(set::MOIElement)
-    return MOIElement(copy(set.id), copy(set.op), copy(set.val), copy(set.dimension))
+    return MOIElement(
+        copy(set.id), deepcopy(set.op), deepcopy(set.val), copy(set.dimension))
 end
 
 """
 Global constraint ensuring that the value of `X` at index `id` is equal to `val`.
 
 ```julia
-@constraint(model, X in Element(; id = nothing, op = ==, val = 0))
+@constraint(model, X in Element(; id = 1, op = ==, val = 0))
 ```
 """
 struct Element{I <: Integer, F <: Function, T <: Union{Nothing, Number}} <:
-       JuMP.AbstractVectorSet
+       CBLSVectorSet
     id::I
     op::F
     val::T
@@ -56,7 +59,7 @@ struct Element{I <: Integer, F <: Function, T <: Union{Nothing, Number}} <:
     end
 end
 
-function JuMP.moi_set(set::Element, dim_moi::Int)
+function _moi_set(set::Element, dim_moi::Int)
     return MOIElement(set.id, set.op, set.val, dim_moi)
 end
 
@@ -76,7 +79,7 @@ end
     @constraint(model, Z in Element(; id = 2, val = 2))
 
     optimize!(model)
-    @info "Element" value.(X) value.(Y) value.(Z)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

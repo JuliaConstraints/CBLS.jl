@@ -1,7 +1,9 @@
 """
     MOICumulative{F <: Function, T1 <: Number, T2 <: Number} <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI cumulative-resource carrier storing comparison `op`, task-duration/height
+data `pair_vars`, capacity target `val`, and scope dimension. Empty paired data
+is omitted when calling the Constraints.jl penalty, allowing its default layout.
 """
 struct MOICumulative{F <: Function, T1 <: Number, T2 <: Number, V <: VecOrMat{T1}} <:
        MOI.AbstractVectorSet
@@ -23,14 +25,17 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOICumulative)
-    function e(x; kwargs...)
-        d = Dict(:op => set.op, :val => set.val)
-        !isempty(set.pair_vars) && push!(d, :pair_vars => set.pair_vars)
-        new_kwargs = merge(kwargs, d)
-        return error_f(USUAL_CONSTRAINTS[:cumulative])(x; new_kwargs...)
+    penalty = Constraints.penalty_f(USUAL_CONSTRAINTS[:cumulative])
+    bound = if isempty(set.pair_vars)
+        Constraints.bind_penalty(penalty; op = set.op, val = set.val)
+    else
+        Constraints.bind_penalty(
+            penalty; op = set.op, val = set.val, pair_vars = set.pair_vars)
     end
+    fixed = isempty(set.pair_vars) || eltype(set.pair_vars) === Int
+    e = _IntegerEvaluator(bound, fixed ? bound : nothing)
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV,
         MOICumulative{
@@ -39,7 +44,7 @@ end
 
 function Base.copy(set::MOICumulative)
     return MOICumulative(
-        copy(set.op), copy(set.pair_vars), copy(set.val), copy(set.dimension))
+        deepcopy(set.op), deepcopy(set.pair_vars), deepcopy(set.val), copy(set.dimension))
 end
 
 """
@@ -50,7 +55,7 @@ Global constraint ensuring that the cumulative sum of the heights of the tasks i
 ```
 """
 struct Cumulative{F <: Function, T1 <: Number, T2 <: Number, V <: VecOrMat{T1}} <:
-       JuMP.AbstractVectorSet
+       CBLSVectorSet
     op::F
     pair_vars::V
     val::T2
@@ -63,7 +68,7 @@ end
 
 Cumulative(; op = ≤, pair_vars = Vector{Number}(), val) = Cumulative(op, pair_vars, val)
 
-function JuMP.moi_set(set::Cumulative, dim::Int)
+function _moi_set(set::Cumulative, dim::Int)
     return MOICumulative(set.op, set.pair_vars, set.val, dim)
 end
 
@@ -85,7 +90,7 @@ end
         Z in Cumulative(; pair_vars = [3 2 5 4 2; 1 2 1 1 3], op = <, val = 5))
 
     optimize!(model)
-    @info "Cumulative" value.(X) value.(Y) value.(Z)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end
