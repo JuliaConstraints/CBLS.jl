@@ -22,6 +22,10 @@ XCSP3 = "bb10fa4c-83a6-4385-9a0a-8a86edc06950"
 CBLSJuMPExt = "JuMP"
 CBLSXCSP3Ext = ["XCSP3", "ConstraintProgrammingExtensions", "MathOptInterface"]
 
+[sources]
+LocalSearchSolvers = {url = "https://github.com/JuliaConstraints/LocalSearchSolvers.jl.git", rev = "dev"}
+XCSP3 = {url = "https://github.com/JuliaConstraints/XCSP3.jl.git", rev = "dev"}
+
 [compat]
 MetaStrategist = "1"
 XCSP3 = "1"
