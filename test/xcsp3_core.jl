@@ -13,7 +13,9 @@
     cases = [
         (XCSP3CPE.XCSP3Intension(3; expression = E(:eq, E(:add, P(1), P(2)), P(3))),
             [1, 2, 3], [1, 2, 4]),
-        (XCSP3CPE.XCSP3Extension(2; list = V(1:2), tuples = ([1, XCSP3CPE.XCSP3Star()], [2, 2])),
+        (
+            XCSP3CPE.XCSP3Extension(
+                2; list = V(1:2), tuples = ([1, XCSP3CPE.XCSP3Star()], [2, 2])),
             [1, 9], [2, 9]),
         (XCSP3CPE.XCSP3Extension(2; list = V(1:2), tuples = ([1, 1],), positive = false),
             [1, 2], [1, 1]),
@@ -73,7 +75,8 @@
             [0, 0, 2, 0, 2, 2, 1, 1],
             [0, 0, 1, 0, 2, 2, 1, 1]),
         (
-            XCSP3CPE.XCSP3Cumulative(7; origins = V(1:2), lengths = V(3:4), heights = [1, 2],
+            XCSP3CPE.XCSP3Cumulative(
+                7; origins = V(1:2), lengths = V(3:4), heights = [1, 2],
                 ends = V(5:6), condition = C(:le, P(7))),
             [0, 2, 2, 2, 2, 4, 2],
             [0, 2, 2, 2, 2, 4, 1]),

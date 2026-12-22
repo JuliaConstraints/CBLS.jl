@@ -154,7 +154,8 @@ function _xcsp3_evaluator(set::XCSP3CPE.XCSP3Core{K}) where {K}
         positions = args.list.indices
         length(positions) == length(args.values) ||
             throw(DimensionMismatch("instantiation arity"))
-        fixed = [i for i in eachindex(positions) if !(args.values[i] isa XCSP3CPE.XCSP3Star)]
+        fixed = [i
+                 for i in eachindex(positions) if !(args.values[i] isa XCSP3CPE.XCSP3Star)]
         args = (list = XCSP3CPE.XCSP3Positions(positions[fixed]),
             values = [args.values[i] for i in fixed])
     end
@@ -181,7 +182,8 @@ function _xcsp3_evaluator(set::XCSP3CPE.XCSP3Sum)
     operand = set.condition.operand
     set.coefficients isa XCSP3CPE.XCSP3Constants &&
         eltype(set.coefficients.values) === Int &&
-        operand isa Union{XCSP3CPE.XCSP3Constant, XCSP3CPE.XCSP3Interval, XCSP3CPE.XCSP3ValueSet} ||
+        operand isa
+        Union{XCSP3CPE.XCSP3Constant, XCSP3CPE.XCSP3Interval, XCSP3CPE.XCSP3ValueSet} ||
         return full
     target = _xcsp3_target(operand, nothing, nothing)
     bound = Constraints.bind_penalty(
@@ -189,7 +191,8 @@ function _xcsp3_evaluator(set::XCSP3CPE.XCSP3Sum)
     return _IntegerEvaluator(full, bound)
 end
 MOI.supports_constraint(::Optimizer, ::Type{VOV}, ::Type{<:XCSP3CPE.XCSP3Core}) = true
-function _add_constraint_backend!(optimizer::Optimizer, variables::VOV, set::XCSP3CPE.XCSP3Core)
+function _add_constraint_backend!(
+        optimizer::Optimizer, variables::VOV, set::XCSP3CPE.XCSP3Core)
     length(variables.variables) == MOI.dimension(set) ||
         throw(DimensionMismatch("core function/set dimension"))
     evaluator = _xcsp3_evaluator(copy(set))

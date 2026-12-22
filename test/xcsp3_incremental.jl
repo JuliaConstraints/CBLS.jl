@@ -28,7 +28,8 @@
         condition = condition(:eq, 2))
     membership = XCSP3CPE.XCSP3Sum(3; condition = condition(:in, Set([3, 5])))
     for set in (
-        weighted, membership, overlap, cumulative, XCSP3CPE.XCSP3AllDifferent(3; except = [0]),
+        weighted, membership, overlap, cumulative, XCSP3CPE.XCSP3AllDifferent(
+            3; except = [0]),
         CBLS.MOIAllDifferent([0], 3), CBLS.MOISum(==, [2, -1, 1], 2, 3),
         CBLS.MOICumulative(<=, [2 1 2; 1 2 1], 2, 3))
         f = prepared(set)

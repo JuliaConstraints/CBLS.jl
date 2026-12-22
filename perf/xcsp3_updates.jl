@@ -18,9 +18,11 @@ function prepare(family, n)
     set = if family == "sum"
         XCSP3CPE.XCSP3Sum(n; condition = XCSP3CPE.XCSP3Condition(:eq, sum(x)))
     elseif family == "no_overlap"
-        XCSP3CPE.XCSP3NoOverlap(n; origins = XCSP3CPE.XCSP3Positions(1:n), lengths = ones(Int, n))
+        XCSP3CPE.XCSP3NoOverlap(
+            n; origins = XCSP3CPE.XCSP3Positions(1:n), lengths = ones(Int, n))
     elseif family == "cumulative"
-        XCSP3CPE.XCSP3Cumulative(n; origins = XCSP3CPE.XCSP3Positions(1:n), lengths = ones(Int, n),
+        XCSP3CPE.XCSP3Cumulative(
+            n; origins = XCSP3CPE.XCSP3Positions(1:n), lengths = ones(Int, n),
             heights = ones(Int, n), condition = XCSP3CPE.XCSP3Condition(:le, 1))
     else
         error("Unknown update scenario")

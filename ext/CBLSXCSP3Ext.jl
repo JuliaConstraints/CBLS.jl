@@ -11,7 +11,7 @@ using TestItems: @testitem
 
 using CBLS: Optimizer, VOV, CI, constraint!, _IntegerEvaluator, _exception_parameters
 import CBLS: _semantic_penalty, _add_constraint_backend!, _selected_constraint_vars,
-    _prepare_constraint_domains!
+             _prepare_constraint_domains!
 
 # The XCSP3 carriers live in XCSP3CPEExt. Cross-extension type references
 # cannot be resolved while this extension is being precompiled (the

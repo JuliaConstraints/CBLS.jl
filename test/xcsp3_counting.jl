@@ -35,7 +35,8 @@
                             operand isa XCSP3CPE.XCSP3Interval ?
                             ((operand.lower):(operand.upper)) :
                             operand isa XCSP3CPE.XCSP3ValueSet ? operand.values : nothing
-            for value_spec in (XCSP3CPE.XCSP3Constants([0, 1]), XCSP3CPE.XCSP3Constants([1, 1]),
+            for value_spec in (
+                XCSP3CPE.XCSP3Constants([0, 1]), XCSP3CPE.XCSP3Constants([1, 1]),
                 XCSP3CPE.XCSP3Constants(Int[]), XCSP3CPE.XCSP3Variables(2))
                 set = XCSP3CPE.XCSP3Count(n; values = value_spec, condition)
                 f = installed(set)
@@ -203,7 +204,8 @@ end
                 :eq, XCSP3CPE.XCSP3Variable())))
     distinct = JuMP.@constraint(model,
         [x; k] in XCSP3CPE.XCSP3NValues(3;
-            except = [0], condition = XCSP3CPE.XCSP3Condition(:ge, XCSP3CPE.XCSP3Variable())))
+            except = [0], condition = XCSP3CPE.XCSP3Condition(
+                :ge, XCSP3CPE.XCSP3Variable())))
     cardinality = JuMP.@constraint(model,
         [x; v; o] in XCSP3CPE.XCSP3Cardinality(3;
             values = XCSP3CPE.XCSP3Variables(2), occurs = XCSP3CPE.XCSP3Variables(2)))

@@ -27,7 +27,8 @@ function perf_setup()
             bad = copy(good)
             bad[2] = 0
         elseif FAMILY == :cumulative
-            set = XCSP3CPE.XCSP3Cumulative(3n + 1; origins = V(1:n), lengths = V((n + 1):(2n)),
+            set = XCSP3CPE.XCSP3Cumulative(
+                3n + 1; origins = V(1:n), lengths = V((n + 1):(2n)),
                 heights = V((2n + 1):(3n)), condition = C(:le, P(3n + 1)))
             good = [collect(0:2:(2(n - 1))); fill(2, n); ones(Int, n); 1]
             bad = copy(good)

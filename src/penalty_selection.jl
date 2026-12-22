@@ -8,7 +8,6 @@ function _semantic_penalty(s::MOISum)
     return (:sum, isempty(s.pair_vars) ? params : (; params..., pair_vars = s.pair_vars))
 end
 
-
 """
     _selected_constraint_vars(set, vars)
 

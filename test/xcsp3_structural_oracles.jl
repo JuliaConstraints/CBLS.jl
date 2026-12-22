@@ -24,14 +24,17 @@
             XCSP3CPE.XCSP3MDD(3; list = V(1:3),
                 transitions = [(0, 0, 1), (0, 1, 1), (1, 1, 2), (2, 2, 3)]),
             x -> x[1] in (0, 1) && x[2] == 1 && x[3] == 2),
-        (XCSP3CPE.XCSP3AllDifferentLists(3; lists = (V([1]), V([2]), V([3])), except = ([0],)),
+        (
+            XCSP3CPE.XCSP3AllDifferentLists(
+                3; lists = (V([1]), V([2]), V([3])), except = ([0],)),
             x -> count(==(1), x) <= 1 && count(==(2), x) <= 1),
         (
             XCSP3CPE.XCSP3BinPacking(3; list = V(1:3), sizes = [1, 2, 3],
                 conditions = [C(:le, 3), C(:le, 3), C(:le, 3)], start_index = 0),
             x -> all(bin -> sum((i for i in 1:3 if x[i] == bin); init = 0) <= 3, 0:2)),
         (
-            XCSP3CPE.XCSP3Knapsack(3; list = V(1:3), weights = [1, 2, 3], profits = [3, 2, 1],
+            XCSP3CPE.XCSP3Knapsack(
+                3; list = V(1:3), weights = [1, 2, 3], profits = [3, 2, 1],
                 weight_condition = C(:le, 5), profit_condition = C(:ge, 3)),
             x -> x[1] + 2x[2] + 3x[3] <= 5 && 3x[1] + 2x[2] + x[3] >= 3),
         (

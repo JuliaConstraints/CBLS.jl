@@ -265,7 +265,8 @@ function _xcsp3_evaluator(set::XCSP3CPE.XCSP3Cardinality)
         set, Constraints.make_penalty(:cardinality), Constraints.make_penalty(:all_different))
 end
 
-const XCSP3CountingSet = Union{XCSP3CPE.XCSP3Count, XCSP3CPE.XCSP3NValues, XCSP3CPE.XCSP3Cardinality}
+const XCSP3CountingSet = Union{
+    XCSP3CPE.XCSP3Count, XCSP3CPE.XCSP3NValues, XCSP3CPE.XCSP3Cardinality}
 MOI.supports_constraint(::Optimizer, ::Type{VOV}, ::Type{<:XCSP3CountingSet}) = true
 function _add_constraint_backend!(optimizer::Optimizer, vars::VOV, set::XCSP3CountingSet)
     length(vars.variables) == MOI.dimension(set) || throw(DimensionMismatch(
