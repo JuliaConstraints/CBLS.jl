@@ -5,6 +5,12 @@
 Use Penalty and MOIPenalty callbacks with the native solver's penalty
 library and selection policy.
 
+Carry the XCSP3 adaptations in `CBLSXCSP3Ext` (weak dependency on XCSP3)
+instead of the main package: XCSP3 vector sets arrive through `XCSP3CPEExt`,
+and penalty selection plus domain preparation dispatch through hooks that
+stay inert without the extension. ConstraintProgrammingExtensions remains a
+direct dependency on the public 0.8.0 line from General.
+
 ## 0.3.0
 
 **Breaking change.** Use `Penalty` and `MOIPenalty` for explicit callbacks.

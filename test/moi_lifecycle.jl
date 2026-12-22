@@ -1,6 +1,9 @@
 @testitem "Solver version follows the loaded backend without a package environment" tags=[
     :moi, :core] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     import LocalSearchSolvers
     import Test: @test
@@ -22,6 +25,9 @@ end
 
 @testitem "MOI registry copy, ownership and unsupported mutations" tags=[:moi, :core] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     import ConstraintProgrammingExtensions as CPE
     import Test: @test, @test_throws
@@ -35,7 +41,7 @@ end
         @test MOI.get(opt, MOI.ConstraintFunction(), ci) == v
     end
     f = MOI.VectorOfVariables(copy(x))
-    s = CPE.XCSP3AllDifferent(3; except = [0])
+    s = XCSP3CPE.XCSP3AllDifferent(3; except = [0])
     ci = MOI.add_constraint(opt, f, s)
     MOI.set(opt, MOI.Name(), "registry")
     MOI.set(opt, MOI.VariableName(), x[1], "x")
@@ -84,6 +90,9 @@ end
 
 @testitem "MOI finite domains, repeated solve and objective replacement" tags=[:moi, :core] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     import ConstraintProgrammingExtensions as CPE
     import Test: @test, @test_throws
@@ -143,6 +152,9 @@ end
 
 @testitem "MOI real intervals with exact bounds use continuous search" tags=[:moi, :core] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     import Test: @test
 
@@ -246,6 +258,9 @@ end
 
 @testitem "Legacy backend objective survives MOI wrapping" tags=[:moi, :core] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     import Test: @test
     backend = CBLS.LS.model()
@@ -263,6 +278,9 @@ end
 @testitem "MOI scalar bound penalties preserve feasibility across numeric types" tags=[
     :moi, :core] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     import Test: @test
 
@@ -306,6 +324,9 @@ end
 @testitem "Floating polynomial feasibility uses typed and configurable epsilon" tags=[
     :moi, :core] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     import Test: @test, @test_throws
 
@@ -358,6 +379,9 @@ end
 
 @testitem "MOI integer polynomials retain exact values before scoring" tags=[:moi, :core] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     import Test: @test
 
@@ -392,6 +416,9 @@ end
 
 @testitem "Official MOI attribute and model interface tests" tags=[:moi, :core] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     # No stochastic optimization or unsupported deletion/modification is hidden
     # behind an unconstrained all-tests invocation. These are MOI's own tests.
@@ -418,6 +445,9 @@ end
     :moi, :core] default_imports=false begin
     using Test
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
     options = CBLS.LS.Options(; progress_mode = :none, use_progress_meter = false,
         log_to_file = false, iteration = 16, time_limit = Inf, process_threads_map = Dict(1 => 1))
@@ -477,6 +507,9 @@ end
 @testitem "Search copies preserve aliases only within one solve" tags=[:moi, :core] default_imports=false begin
     using Test
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import MathOptInterface as MOI
 
     mutable struct FailingCopy end

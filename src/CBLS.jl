@@ -87,8 +87,6 @@ include("constraints/no_overlap.jl")
 include("constraints/ordered.jl")
 include("constraints/regular.jl")
 include("constraints/sum.jl")
-include("constraints/xcsp3.jl")
-include("constraints/xcsp3_core.jl")
 
 include("objectives.jl")
 include("penalty_selection.jl")

@@ -16,9 +16,11 @@ TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 
 [weakdeps]
 JuMP = "4076af6c-e467-56ae-b986-b466b2749572"
+XCSP3 = "bb10fa4c-83a6-4385-9a0a-8a86edc06950"
 
 [extensions]
 CBLSJuMPExt = "JuMP"
+CBLSXCSP3Ext = ["XCSP3", "ConstraintProgrammingExtensions", "MathOptInterface"]
 
 [compat]
 MetaStrategist = "1"
@@ -26,7 +28,7 @@ XCSP3 = "1"
 Aqua = "0.8"
 ConstraintCommons = "1"
 ConstraintDomains = "1"
-ConstraintProgrammingExtensions = "0.8.1"
+ConstraintProgrammingExtensions = "0.8"
 Constraints = "1"
 Intervals = "1"
 JuMP = "1"

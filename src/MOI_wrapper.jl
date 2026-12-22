@@ -258,11 +258,33 @@ function _search_copy(model, memo::IdDict)
 end
 
 """
+    _prepare_constraint_domains!(optimizer, model, index, function_, set)
+
+Dispatch hook for domain-sensitive constraint preparation before search.
+Extensions specialize it for their own set families; the default does nothing,
+so sessions without the extension pay only the registry loop.
+"""
+_prepare_constraint_domains!(optimizer, model, index, function_, set) = nothing
+
+"""
+    _prepare_search_domains!(optimizer, model)
+
+Run the per-constraint domain preparation hooks over the registry and return
+the mutated search model.
+"""
+function _prepare_search_domains!(optimizer, model)
+    for (index, (function_, set)) in optimizer.registry
+        _prepare_constraint_domains!(optimizer, model, index, function_, set)
+    end
+    return model
+end
+
+"""
     _optimize_owned!(optimizer::Optimizer)
 
 Run optimization while the caller holds optimizer/backend leases. Require
 explicit finite domains, mark an empty domain immediately infeasible, otherwise
-copy the editable model, prepare domain-sensitive XCSP3 evaluators, and solve
+copy the editable model, prepare domain-sensitive evaluators through dispatch hooks, and solve
 with copied strategies. Set `optimized=true` only on a normal return. Failure
 leaves results invalid and propagates; the editable model is retained.
 """
@@ -287,7 +309,7 @@ function _optimize_owned!(optimizer::Optimizer)
         end
     end
     search_model = _search_copy(optimizer.backend_model, optimizer.copy_memo)
-    _prepare_xcsp3_domains!(optimizer, search_model)
+    _prepare_search_domains!(optimizer, search_model)
     optimizer.solver = LS.solver(search_model;
         options = optimizer.solver.options, strategies = deepcopy(optimizer.solver.strategies),
         communication = LS.communication_mode(optimizer.solver))

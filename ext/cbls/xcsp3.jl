@@ -1,10 +1,10 @@
 function MOI.supports_constraint(
-        ::Optimizer, ::Type{VOV}, ::Type{<:CPE.XCSP3AllDifferent})
+        ::Optimizer, ::Type{VOV}, ::Type{<:XCSP3CPE.XCSP3AllDifferent})
     return true
 end
 
 function _add_constraint_backend!(optimizer::Optimizer, vars::VOV,
-        set::CPE.XCSP3AllDifferent)
+        set::XCSP3CPE.XCSP3AllDifferent)
     length(vars.variables) == MOI.dimension(set) || throw(DimensionMismatch(
         "XCSP3AllDifferent function and set dimensions differ"))
     except = isempty(set.except) ? nothing : set.except
@@ -54,7 +54,7 @@ function (evaluator::XCSP3SumEvaluator)(values; X = nothing)
         "XCSP3Sum received an assignment of the wrong dimension"))
     list = @view values[1:(set.list_length)]
     next_position = set.list_length + 1
-    coefficients = if set.coefficients isa CPE.XCSP3Variables
+    coefficients = if set.coefficients isa XCSP3CPE.XCSP3Variables
         last_position = next_position + set.list_length - 1
         result = @view values[next_position:last_position]
         next_position = last_position + 1
@@ -63,13 +63,13 @@ function (evaluator::XCSP3SumEvaluator)(values; X = nothing)
         set.coefficients.values
     end
     operand = set.condition.operand
-    target = if operand isa CPE.XCSP3Variable
+    target = if operand isa XCSP3CPE.XCSP3Variable
         values[next_position]
-    elseif operand isa CPE.XCSP3Position
+    elseif operand isa XCSP3CPE.XCSP3Position
         values[operand.index]
-    elseif operand isa CPE.XCSP3Constant
+    elseif operand isa XCSP3CPE.XCSP3Constant
         operand.value
-    elseif operand isa CPE.XCSP3ValueSet
+    elseif operand isa XCSP3CPE.XCSP3ValueSet
         operand.values
     else
         (operand.lower):(operand.upper)
@@ -78,11 +78,11 @@ function (evaluator::XCSP3SumEvaluator)(values; X = nothing)
         list; X, op = evaluator.operator, pair_vars = coefficients, val = target)
 end
 
-function MOI.supports_constraint(::Optimizer, ::Type{VOV}, ::Type{<:CPE.XCSP3Sum})
+function MOI.supports_constraint(::Optimizer, ::Type{VOV}, ::Type{<:XCSP3CPE.XCSP3Sum})
     return true
 end
 
-function _add_constraint_backend!(optimizer::Optimizer, vars::VOV, set::CPE.XCSP3Sum)
+function _add_constraint_backend!(optimizer::Optimizer, vars::VOV, set::XCSP3CPE.XCSP3Sum)
     length(vars.variables) == MOI.dimension(set) || throw(DimensionMismatch(
         "XCSP3Sum function and set dimensions differ"))
     evaluator = _xcsp3_evaluator(set)
@@ -101,9 +101,9 @@ their stored values without consuming assignment positions; variable blocks
 return a view and advance by their declared length. Normal indexing bounds
 checks apply.
 """
-@inline _xcsp3_argument(arg::CPE.XCSP3Constants, assignment, position) = (
+@inline _xcsp3_argument(arg::XCSP3CPE.XCSP3Constants, assignment, position) = (
     arg.values, position)
-@inline _xcsp3_argument(arg::CPE.XCSP3Variables, assignment, position) = (
+@inline _xcsp3_argument(arg::XCSP3CPE.XCSP3Variables, assignment, position) = (
     @view(assignment[position:(position + arg.length - 1)]), position + arg.length)
 """
     _xcsp3_target(arg, assignment, position)
@@ -112,11 +112,11 @@ Resolve a condition operand to the current positional assignment value, an
 explicitly indexed value, a constant, a stored value set, or a closed integer
 range. Inputs are not copied; invalid assignment positions throw bounds errors.
 """
-@inline _xcsp3_target(arg::CPE.XCSP3Variable, assignment, position) = assignment[position]
-@inline _xcsp3_target(arg::CPE.XCSP3Position, assignment, position) = assignment[arg.index]
-@inline _xcsp3_target(arg::CPE.XCSP3Constant, assignment, position) = arg.value
-@inline _xcsp3_target(arg::CPE.XCSP3ValueSet, assignment, position) = arg.values
-@inline _xcsp3_target(arg::CPE.XCSP3Interval, assignment, position) = (arg.lower):(arg.upper)
+@inline _xcsp3_target(arg::XCSP3CPE.XCSP3Variable, assignment, position) = assignment[position]
+@inline _xcsp3_target(arg::XCSP3CPE.XCSP3Position, assignment, position) = assignment[arg.index]
+@inline _xcsp3_target(arg::XCSP3CPE.XCSP3Constant, assignment, position) = arg.value
+@inline _xcsp3_target(arg::XCSP3CPE.XCSP3ValueSet, assignment, position) = arg.values
+@inline _xcsp3_target(arg::XCSP3CPE.XCSP3Interval, assignment, position) = (arg.lower):(arg.upper)
 
 """
     XCSP3CountEvaluator(set, penalty, operator) <: Function
@@ -237,7 +237,7 @@ function (evaluator::XCSP3CardinalityEvaluator)(assignment; X = nothing)
     occurs, _ = _xcsp3_argument(set.occurs, assignment, position)
     table = XCSP3OccurrenceTable(vals, occurs)
     result = evaluator.penalty(list; X, vals = table, bool = set.closed)
-    if set.values isa CPE.XCSP3Variables && set.occurs isa CPE.XCSP3Variables
+    if set.values isa XCSP3CPE.XCSP3Variables && set.occurs isa XCSP3CPE.XCSP3Variables
         result += evaluator.distinct_penalty(vals)
     end
     return result
@@ -252,20 +252,20 @@ once here; assignments are resolved during calls. Counting/sum adapters retain
 the supplied set, so callers needing ownership must copy it before construction.
 Unsupported set kinds or condition operators raise their dispatch errors.
 """
-function _xcsp3_evaluator(set::CPE.XCSP3Count)
+function _xcsp3_evaluator(set::XCSP3CPE.XCSP3Count)
     return XCSP3CountEvaluator(
         set, Constraints.make_penalty(:count), _xcsp3_operator(set.condition.operator))
 end
-function _xcsp3_evaluator(set::CPE.XCSP3NValues)
+function _xcsp3_evaluator(set::XCSP3CPE.XCSP3NValues)
     return XCSP3NValuesEvaluator(
         set, Constraints.make_penalty(:nvalues), _xcsp3_operator(set.condition.operator))
 end
-function _xcsp3_evaluator(set::CPE.XCSP3Cardinality)
+function _xcsp3_evaluator(set::XCSP3CPE.XCSP3Cardinality)
     return XCSP3CardinalityEvaluator(
         set, Constraints.make_penalty(:cardinality), Constraints.make_penalty(:all_different))
 end
 
-const XCSP3CountingSet = Union{CPE.XCSP3Count, CPE.XCSP3NValues, CPE.XCSP3Cardinality}
+const XCSP3CountingSet = Union{XCSP3CPE.XCSP3Count, XCSP3CPE.XCSP3NValues, XCSP3CPE.XCSP3Cardinality}
 MOI.supports_constraint(::Optimizer, ::Type{VOV}, ::Type{<:XCSP3CountingSet}) = true
 function _add_constraint_backend!(optimizer::Optimizer, vars::VOV, set::XCSP3CountingSet)
     length(vars.variables) == MOI.dimension(set) || throw(DimensionMismatch(
@@ -278,6 +278,8 @@ end
 
 @testitem "provisional XCSP3 MOI vertical slice" tags=[:xcsp3, :moi] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
     import ConstraintProgrammingExtensions as CPE
     import MathOptInterface as MOI
     import Test: @test, @test_throws
@@ -285,7 +287,7 @@ end
     optimizer = CBLS.Optimizer()
     variables = MOI.add_variables(optimizer, 7)
 
-    all_different = CPE.XCSP3AllDifferent(3; except = [0])
+    all_different = XCSP3CPE.XCSP3AllDifferent(3; except = [0])
     @test MOI.supports_constraint(
         optimizer, MOI.VectorOfVariables, typeof(all_different))
     all_different_index = MOI.add_constraint(
@@ -295,9 +297,9 @@ end
     @test all_different_penalty([0, 0, 1]) == 0.0
     @test all_different_penalty([1, 1, 2]) > 0.0
 
-    variable_sum = CPE.XCSP3Sum(3;
-        coefficients = CPE.XCSP3Variables(3),
-        condition = CPE.XCSP3Condition(:eq, CPE.XCSP3Variable())
+    variable_sum = XCSP3CPE.XCSP3Sum(3;
+        coefficients = XCSP3CPE.XCSP3Variables(3),
+        condition = XCSP3CPE.XCSP3Condition(:eq, XCSP3CPE.XCSP3Variable())
     )
     @test MOI.supports_constraint(optimizer, MOI.VectorOfVariables, typeof(variable_sum))
     sum_index = MOI.add_constraint(
@@ -306,8 +308,8 @@ end
     @test sum_penalty([2, 3, 4, 4, 5, -1, 19]) == 0.0
     @test sum_penalty([2, 3, 4, 4, 5, -1, 18]) > 0.0
 
-    set_sum = CPE.XCSP3Sum(3;
-        condition = CPE.XCSP3Condition(:in, CPE.XCSP3ValueSet(Set([8, 9])))
+    set_sum = XCSP3CPE.XCSP3Sum(3;
+        condition = XCSP3CPE.XCSP3Condition(:in, XCSP3CPE.XCSP3ValueSet(Set([8, 9])))
     )
     set_sum_index = MOI.add_constraint(
         optimizer, MOI.VectorOfVariables(variables[1:3]), set_sum)
@@ -321,6 +323,8 @@ end
 
 @testitem "JuMP accepts CPE XCSP3 sets directly" tags=[:xcsp3, :jump] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
     import ConstraintProgrammingExtensions as CPE
     import JuMP
     import MathOptInterface as MOI
@@ -329,14 +333,14 @@ end
     model = JuMP.Model(CBLS.Optimizer)
     JuMP.@variable(model, x[1:3])
     JuMP.@constraint(model, domain[i = 1:3], x[i] in CPE.Domain(Set(1:3)))
-    all_different = JuMP.@constraint(model, x in CPE.XCSP3AllDifferent(3))
+    all_different = JuMP.@constraint(model, x in XCSP3CPE.XCSP3AllDifferent(3))
     bounded_sum = JuMP.@constraint(model,
-        x in CPE.XCSP3Sum(3; condition = CPE.XCSP3Condition(:le, 6)))
+        x in XCSP3CPE.XCSP3Sum(3; condition = XCSP3CPE.XCSP3Condition(:le, 6)))
 
     @test JuMP.index(all_different) isa
-          MOI.ConstraintIndex{MOI.VectorOfVariables, <:CPE.XCSP3AllDifferent}
+          MOI.ConstraintIndex{MOI.VectorOfVariables, <:XCSP3CPE.XCSP3AllDifferent}
     @test JuMP.index(bounded_sum) isa
-          MOI.ConstraintIndex{MOI.VectorOfVariables, <:CPE.XCSP3Sum}
+          MOI.ConstraintIndex{MOI.VectorOfVariables, <:XCSP3CPE.XCSP3Sum}
     @test all(JuMP.constraint_object(constraint).set == CPE.Domain(Set(1:3))
     for constraint in domain)
 end

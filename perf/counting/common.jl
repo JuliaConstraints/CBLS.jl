@@ -1,5 +1,7 @@
 using CBLS
+import XCSP3
 const CPE = CBLS.CPE
+const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
 const Constraints = CBLS.Constraints
 function cardinality_direct(penalty, distinct, vals, table)
     x -> penalty(x; vals = table, bool = true) + distinct(vals)
@@ -11,15 +13,15 @@ function perf_setup()
         vals = [0, 1]
         target = 2
         if FAMILY == :count
-            set = CPE.XCSP3Count(n; values = CPE.XCSP3Variables(2),
-                condition = CPE.XCSP3Condition(:eq, CPE.XCSP3Variable()))
+            set = XCSP3CPE.XCSP3Count(n; values = XCSP3CPE.XCSP3Variables(2),
+                condition = XCSP3CPE.XCSP3Condition(:eq, XCSP3CPE.XCSP3Variable()))
             assignment = [x; vals; target]
             penalty = Constraints.make_penalty(:count)
             direct = Constraints.bind_penalty(penalty; vals, op = ==, val = target)
             expected = Float64(count(v -> v in vals, x) != target)
         elseif FAMILY == :nvalues
-            set = CPE.XCSP3NValues(n; except = [0],
-                condition = CPE.XCSP3Condition(:eq, CPE.XCSP3Variable()))
+            set = XCSP3CPE.XCSP3NValues(n; except = [0],
+                condition = XCSP3CPE.XCSP3Condition(:eq, XCSP3CPE.XCSP3Variable()))
             assignment = [x; target]
             penalty = Constraints.make_penalty(:nvalues)
             direct = Constraints.bind_penalty(
@@ -27,8 +29,8 @@ function perf_setup()
             expected = Float64(length(Set(v for v in x if v != 0)) != target)
         else
             occurs = [1, 2]
-            set = CPE.XCSP3Cardinality(n; values = CPE.XCSP3Variables(2),
-                occurs = CPE.XCSP3Variables(2))
+            set = XCSP3CPE.XCSP3Cardinality(n; values = XCSP3CPE.XCSP3Variables(2),
+                occurs = XCSP3CPE.XCSP3Variables(2))
             assignment = [x; vals; occurs]
             table = [vals occurs occurs]
             penalty = Constraints.make_penalty(:cardinality)

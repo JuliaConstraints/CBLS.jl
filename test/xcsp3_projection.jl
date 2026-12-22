@@ -1,5 +1,7 @@
 module XCSP3ProjectionTests
 using Test, XCSP3, Constraints, CBLS, ConstraintProgrammingExtensions
+const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
 import LocalSearchSolvers as LS
 import MathOptInterface as MOI
 include(pkgdir(XCSP3, "perf", "variant_cases.jl"))
@@ -17,7 +19,7 @@ include(pkgdir(XCSP3, "perf", "variant_cases.jl"))
             opt = CBLS.Optimizer()
             mapping = MOI.copy_to(opt, source.model)
             m = opt.backend_model
-            CBLS._prepare_xcsp3_domains!(opt, m)
+            CBLS._prepare_search_domains!(opt, m)
             @test LS.length_vars(m) == length(plan.variables)
             x = zeros(Int, length(plan.variables))
             order = [mapping[source.variables[n]].value for n in plan.variables]

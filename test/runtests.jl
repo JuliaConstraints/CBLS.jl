@@ -8,6 +8,7 @@ const _TARGETED_TESTITEM_RUN = !isempty(strip(get(ENV, "CBLS_TEST_TAGS", "")))
         include("local_communication.jl")
         include("penalty_selection.jl")
         include("xcsp3_projection.jl")
+        include("xcsp3_loadorder.jl")
         include("Aqua.jl")
         # Official applicable MOI tests and bounded lifecycle/solve regressions
         # are testitems in moi_lifecycle.jl. Do not run an unbounded LP/conic

@@ -1,7 +1,10 @@
 module XCSP3Updates
 
 import CBLS
-import ConstraintProgrammingExtensions as P
+import XCSP3
+import ConstraintProgrammingExtensions
+
+const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
 import Constraints as C
 import MathOptInterface as MOI
 
@@ -13,12 +16,12 @@ function prepare(family, n)
     end
     x = collect(1:n)
     set = if family == "sum"
-        P.XCSP3Sum(n; condition = P.XCSP3Condition(:eq, sum(x)))
+        XCSP3CPE.XCSP3Sum(n; condition = XCSP3CPE.XCSP3Condition(:eq, sum(x)))
     elseif family == "no_overlap"
-        P.XCSP3NoOverlap(n; origins = P.XCSP3Positions(1:n), lengths = ones(Int, n))
+        XCSP3CPE.XCSP3NoOverlap(n; origins = XCSP3CPE.XCSP3Positions(1:n), lengths = ones(Int, n))
     elseif family == "cumulative"
-        P.XCSP3Cumulative(n; origins = P.XCSP3Positions(1:n), lengths = ones(Int, n),
-            heights = ones(Int, n), condition = P.XCSP3Condition(:le, 1))
+        XCSP3CPE.XCSP3Cumulative(n; origins = XCSP3CPE.XCSP3Positions(1:n), lengths = ones(Int, n),
+            heights = ones(Int, n), condition = XCSP3CPE.XCSP3Condition(:le, 1))
     else
         error("Unknown update scenario")
     end

@@ -39,17 +39,17 @@ become `nothing`; nested MOI sets become evaluators built from copied sets.
 Constant payloads may share storage with the supplied arguments.
 """
 _bind_core(value) = CoreConstant(value)
-_bind_core(value::CPE.XCSP3Position) = value
-_bind_core(value::CPE.XCSP3Positions) = value
-_bind_core(::CPE.XCSP3Star) = CoreConstant(nothing)
-_bind_core(value::CPE.XCSP3Constant) = _bind_core(value.value)
-_bind_core(value::CPE.XCSP3Constants) = _bind_core(value.values)
-_bind_core(value::CPE.XCSP3ValueSet) = CoreConstant(value.values)
-_bind_core(value::CPE.XCSP3Interval) = CoreConstant((value.lower):(value.upper))
-function _bind_core(value::CPE.XCSP3Condition)
+_bind_core(value::XCSP3CPE.XCSP3Position) = value
+_bind_core(value::XCSP3CPE.XCSP3Positions) = value
+_bind_core(::XCSP3CPE.XCSP3Star) = CoreConstant(nothing)
+_bind_core(value::XCSP3CPE.XCSP3Constant) = _bind_core(value.value)
+_bind_core(value::XCSP3CPE.XCSP3Constants) = _bind_core(value.values)
+_bind_core(value::XCSP3CPE.XCSP3ValueSet) = CoreConstant(value.values)
+_bind_core(value::XCSP3CPE.XCSP3Interval) = CoreConstant((value.lower):(value.upper))
+function _bind_core(value::XCSP3CPE.XCSP3Condition)
     (CoreConstant(value.operator), _bind_core(value.operand))
 end
-function _bind_core(value::CPE.XCSP3Expression)
+function _bind_core(value::XCSP3CPE.XCSP3Expression)
     CoreExpression(value.operator, map(_bind_core, value.arguments))
 end
 function _bind_core(value::Tuple)
@@ -79,8 +79,8 @@ Indexing, arithmetic, and unsupported-expression errors propagate to the caller.
                                                                                   Bool ?
                                                                                   value.value :
                                                                                   big(value.value)
-@inline _resolve_core(value::CPE.XCSP3Position, assignment) = assignment[value.index]
-@inline _resolve_core(value::CPE.XCSP3Positions, assignment) = view(
+@inline _resolve_core(value::XCSP3CPE.XCSP3Position, assignment) = assignment[value.index]
+@inline _resolve_core(value::XCSP3CPE.XCSP3Positions, assignment) = view(
     assignment, value.indices)
 @inline _resolve_core(values::Tuple, assignment) = map(
     x -> _resolve_core(x, assignment), values)
@@ -137,7 +137,7 @@ _core_structural_assignment(evaluator, assignment) = assignment
 function _core_structural_assignment(::Constraints.CoreEvaluator{K}, assignment) where {K}
     return K in (:minimum_arg, :maximum_arg) ? BigInt.(assignment) : assignment
 end
-function _xcsp3_evaluator(set::CPE.XCSP3Core{K}) where {K}
+function _xcsp3_evaluator(set::XCSP3CPE.XCSP3Core{K}) where {K}
     if K == :slide
         fixed_width = haskey(set.arguments, :fixed) ? length(set.arguments.fixed.indices) :
                       0
@@ -146,16 +146,16 @@ function _xcsp3_evaluator(set::CPE.XCSP3Core{K}) where {K}
             throw(DimensionMismatch("slide window and template dimensions"))
     end
     args = set.arguments
-    if K === :instantiation && args.list isa CPE.XCSP3Positions &&
+    if K === :instantiation && args.list isa XCSP3CPE.XCSP3Positions &&
        args.values isa Union{Tuple, AbstractVector} &&
-       any(v -> v isa CPE.XCSP3Star, args.values)
+       any(v -> v isa XCSP3CPE.XCSP3Star, args.values)
         # A posted partial solution constrains only concrete roles. Filter
         # positions once, retaining the original MOI dimension and aliases.
         positions = args.list.indices
         length(positions) == length(args.values) ||
             throw(DimensionMismatch("instantiation arity"))
-        fixed = [i for i in eachindex(positions) if !(args.values[i] isa CPE.XCSP3Star)]
-        args = (list = CPE.XCSP3Positions(positions[fixed]),
+        fixed = [i for i in eachindex(positions) if !(args.values[i] isa XCSP3CPE.XCSP3Star)]
+        args = (list = XCSP3CPE.XCSP3Positions(positions[fixed]),
             values = [args.values[i] for i in fixed])
     end
     arguments = _bind_core(args)
@@ -170,26 +170,26 @@ function _xcsp3_evaluator(set::CPE.XCSP3Core{K}) where {K}
     return XCSP3StructuralEvaluator(MOI.dimension(set), arguments,
         Constraints.CoreEvaluator(Val(K)))
 end
-function _xcsp3_evaluator(set::CPE.XCSP3AllDifferent)
+function _xcsp3_evaluator(set::XCSP3CPE.XCSP3AllDifferent)
     return Constraints.bind_penalty(Constraints.make_penalty(:all_different);
         vals = isempty(set.except) ? nothing : copy(set.except))
 end
-function _xcsp3_evaluator(set::CPE.XCSP3Sum)
+function _xcsp3_evaluator(set::XCSP3CPE.XCSP3Sum)
     penalty = Constraints.make_penalty(:sum)
     op = _xcsp3_operator(set.condition.operator)
     full = XCSP3SumEvaluator(set, penalty, op)
     operand = set.condition.operand
-    set.coefficients isa CPE.XCSP3Constants &&
+    set.coefficients isa XCSP3CPE.XCSP3Constants &&
         eltype(set.coefficients.values) === Int &&
-        operand isa Union{CPE.XCSP3Constant, CPE.XCSP3Interval, CPE.XCSP3ValueSet} ||
+        operand isa Union{XCSP3CPE.XCSP3Constant, XCSP3CPE.XCSP3Interval, XCSP3CPE.XCSP3ValueSet} ||
         return full
     target = _xcsp3_target(operand, nothing, nothing)
     bound = Constraints.bind_penalty(
         penalty; op, pair_vars = set.coefficients.values, val = target)
     return _IntegerEvaluator(full, bound)
 end
-MOI.supports_constraint(::Optimizer, ::Type{VOV}, ::Type{<:CPE.XCSP3Core}) = true
-function _add_constraint_backend!(optimizer::Optimizer, variables::VOV, set::CPE.XCSP3Core)
+MOI.supports_constraint(::Optimizer, ::Type{VOV}, ::Type{<:XCSP3CPE.XCSP3Core}) = true
+function _add_constraint_backend!(optimizer::Optimizer, variables::VOV, set::XCSP3CPE.XCSP3Core)
     length(variables.variables) == MOI.dimension(set) ||
         throw(DimensionMismatch("core function/set dimension"))
     evaluator = _xcsp3_evaluator(copy(set))
@@ -208,7 +208,7 @@ constant collections, arrays, or tuples. Position arrays are flattened in Julia
 column-major order. Delegate finite-domain checks to `_precedence_term_domain`
 or `_precedence_position_domain`; no candidate assignment is consulted.
 """
-function _precedence_scope_domains(value::CPE.XCSP3Positions, variables, model)
+function _precedence_scope_domains(value::XCSP3CPE.XCSP3Positions, variables, model)
     return [_precedence_position_domain(index, variables, model)
             for index in vec(value.indices)]
 end
@@ -236,11 +236,11 @@ Resolve a positional precedence term to its finite backend domain, or a real
 constant to a singleton tuple. Unwrap `XCSP3Constant`; reject expressions and
 other unsupported descriptors with `ArgumentError` requiring explicit values.
 """
-function _precedence_term_domain(value::CPE.XCSP3Position, variables, model)
+function _precedence_term_domain(value::XCSP3CPE.XCSP3Position, variables, model)
     return _precedence_position_domain(value.index, variables, model)
 end
 _precedence_term_domain(value::Real, variables, model) = (value,)
-function _precedence_term_domain(value::CPE.XCSP3Constant, variables, model)
+function _precedence_term_domain(value::XCSP3CPE.XCSP3Constant, variables, model)
     return _precedence_term_domain(value.value, variables, model)
 end
 function _precedence_term_domain(value, variables, model)
@@ -250,49 +250,49 @@ end
 function _precedence_scope_domains(value::Union{AbstractArray, Tuple}, variables, model)
     return [_precedence_term_domain(term, variables, model) for term in value]
 end
-function _precedence_scope_domains(value::CPE.XCSP3Constants, variables, model)
+function _precedence_scope_domains(value::XCSP3CPE.XCSP3Constants, variables, model)
     return _precedence_scope_domains(value.values, variables, model)
 end
 
 """
-    _prepare_xcsp3_domains!(optimizer::Optimizer, model)
+    _prepare_constraint_domains!(optimizer, model, index, function_, set)
 
-Replace precedence constraint evaluators lacking explicit counted values with
-ones prepared from their scope's finite domains. Preserve each backend
-constraint's variable indices and return the mutated model. Explicit-value
-precedence sets are unchanged. Prepare fixed schedules only on safe integer
-domains. Invalid implicit domains throw before replacing that evaluator.
+Prepare domain-sensitive XCSP3 evaluators before search. Fixed schedules
+(no_overlap, cumulative) specialize only on safe integer domains; implicit
+precedence rebuilds its evaluator from the scope's finite domains. Sessions
+without this extension keep the CBLS no-op fallback.
 """
-function _prepare_xcsp3_domains!(optimizer::Optimizer, model)
-    for (index, (function_, set)) in optimizer.registry
-        if set isa Union{CPE.XCSP3Core{:no_overlap}, CPE.XCSP3Core{:cumulative}}
-            prepared = _fixed_schedule(set, function_.variables, model)
-            prepared === nothing && continue
-            previous = LS.get_constraint(model, index.value)
-            LS.get_constraints(model)[index.value] = LS.constraint(prepared, previous.vars)
-            continue
-        end
-        set isa CPE.XCSP3Core{:precedence} || continue
-        haskey(set.arguments, :values) && continue
-        domains = _precedence_scope_domains(set.arguments.list, function_.variables, model)
-        counted_values = Constraints.core_precedence_values(domains)
-        prepared = CPE.XCSP3Precedence(MOI.dimension(set);
-            merge(set.arguments, (; values = counted_values))...)
-        previous = LS.get_constraint(model, index.value)
-        LS.get_constraints(model)[index.value] = LS.constraint(
-            _xcsp3_evaluator(prepared), previous.vars)
-    end
-    return model
+function _prepare_constraint_domains!(optimizer::Optimizer, model, index, function_,
+        set::XCSP3CPE.XCSP3Core{K}) where {K}
+    K in (:no_overlap, :cumulative) || return nothing
+    prepared = _fixed_schedule(set, function_.variables, model)
+    prepared === nothing && return nothing
+    previous = LS.get_constraint(model, index.value)
+    LS.get_constraints(model)[index.value] = LS.constraint(prepared, previous.vars)
+    return nothing
+end
+
+function _prepare_constraint_domains!(optimizer::Optimizer, model, index, function_,
+        set::XCSP3CPE.XCSP3Core{:precedence})
+    haskey(set.arguments, :values) && return nothing
+    domains = _precedence_scope_domains(set.arguments.list, function_.variables, model)
+    counted_values = Constraints.core_precedence_values(domains)
+    prepared = XCSP3CPE.XCSP3Precedence(MOI.dimension(set);
+        merge(set.arguments, (; values = counted_values))...)
+    previous = LS.get_constraint(model, index.value)
+    LS.get_constraints(model)[index.value] = LS.constraint(
+        _xcsp3_evaluator(prepared), previous.vars)
+    return nothing
 end
 
 # XCSP3 uses exact endpoints and clips cumulative events at time zero. Only
 # specialize once final domains prove that the ordinary kernels agree.
-function _fixed_schedule(set::CPE.XCSP3Core{K}, variables, model) where {K}
+function _fixed_schedule(set::XCSP3CPE.XCSP3Core{K}, variables, model) where {K}
     full = _xcsp3_evaluator(set)
     a = full.arguments
     n = length(variables)
     n > 0 && haskey(a, :origins) && haskey(a, :lengths) || return nothing
-    a.origins isa CPE.XCSP3Positions && a.lengths isa CoreConstant ||
+    a.origins isa XCSP3CPE.XCSP3Positions && a.lengths isa CoreConstant ||
         return nothing
     indices = a.origins.indices
     lengths = a.lengths.value

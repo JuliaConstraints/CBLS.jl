@@ -126,13 +126,16 @@ JuMP.@constraint(
 
 ## XCSP3 vector sets
 
-The CPE adapter accepts XCSP3 sets directly through MOI and JuMP. This JuMP
+The XCSP3CPEExt adapter (XCSP3 + ConstraintProgrammingExtensions + MathOptInterface)
+accepts XCSP3 sets directly through MOI and JuMP. This JuMP
 example posts an `all_different` with exceptions and a bounded `sum`:
 
 ```julia
 import CBLS
-import ConstraintProgrammingExtensions as CPE
+import XCSP3
 import JuMP
+
+const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
 
 model = JuMP.Model(CBLS.Optimizer)
 JuMP.@variable(model, x[1:3])
@@ -140,16 +143,16 @@ for variable in x
     JuMP.@constraint(model, variable in CBLS.DiscreteSet(0:6))
 end
 
-JuMP.@constraint(model, x in CPE.XCSP3AllDifferent(3; except=[0]))
+JuMP.@constraint(model, x in XCSP3CPE.XCSP3AllDifferent(3; except=[0]))
 JuMP.@constraint(
     model,
-    x in CPE.XCSP3Sum(3; condition=CPE.XCSP3Condition(:le, 6)),
+    x in XCSP3CPE.XCSP3Sum(3; condition=XCSP3CPE.XCSP3Condition(:le, 6)),
 )
 ```
 
 With MOI, pass `MOI.VectorOfVariables(x)` and the same set to
-`MOI.add_constraint`. Function and set dimensions must match. These are already
-constructed CPE sets: CBLS does not parse XCSP3 files or convert them to another
+`MOI.add_constraint`. Function and set dimensions must match. These are XCSP3 carrier sets
+constructed by the extension: CBLS does not parse XCSP3 files or convert them to another
 solver. Finite domains and supported argument forms remain required.
 
 See [Repeated solves](reuse.md) for memory ownership and shared penalty

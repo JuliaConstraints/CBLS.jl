@@ -1,6 +1,9 @@
 @testitem "XCSP3 prepared updates match complete evaluation" tags=[:xcsp3, :incremental] default_imports=false begin
     using Test
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import Constraints as C
     import ConstraintProgrammingExtensions as P
     import MathOptInterface as MOI
@@ -12,20 +15,20 @@
         for v in vars
             MOI.add_constraint(opt, v, CBLS.DiscreteSet(collect(domain)))
         end
-        model = CBLS._prepare_xcsp3_domains!(opt, deepcopy(opt.backend_model))
+        model = CBLS._prepare_search_domains!(opt, deepcopy(opt.backend_model))
         return CBLS.LS.get_constraint(model, ci.value).f
     end
 
-    V, condition = P.XCSP3Positions, P.XCSP3Condition
-    cumulative = P.XCSP3Cumulative(3; origins = V(1:3), lengths = [2, 1, 2],
+    V, condition = XCSP3CPE.XCSP3Positions, XCSP3CPE.XCSP3Condition
+    cumulative = XCSP3CPE.XCSP3Cumulative(3; origins = V(1:3), lengths = [2, 1, 2],
         heights = [1, 2, 1], condition = condition(:le, 2))
-    overlap = P.XCSP3NoOverlap(
+    overlap = XCSP3CPE.XCSP3NoOverlap(
         3; origins = V(1:3), lengths = [2, 0, 1], zero_ignored = false)
-    weighted = P.XCSP3Sum(3; coefficients = P.XCSP3Constants([2, -1, 1]),
+    weighted = XCSP3CPE.XCSP3Sum(3; coefficients = XCSP3CPE.XCSP3Constants([2, -1, 1]),
         condition = condition(:eq, 2))
-    membership = P.XCSP3Sum(3; condition = condition(:in, Set([3, 5])))
+    membership = XCSP3CPE.XCSP3Sum(3; condition = condition(:in, Set([3, 5])))
     for set in (
-        weighted, membership, overlap, cumulative, P.XCSP3AllDifferent(3; except = [0]),
+        weighted, membership, overlap, cumulative, XCSP3CPE.XCSP3AllDifferent(3; except = [0]),
         CBLS.MOIAllDifferent([0], 3), CBLS.MOISum(==, [2, -1, 1], 2, 3),
         CBLS.MOICumulative(<=, [2 1 2; 1 2 1], 2, 3))
         f = prepared(set)
@@ -50,13 +53,13 @@
     @test !C.supports_incremental(negative)
     @test negative([-3, -3, -3]) == 0
     @test !C.supports_incremental(prepared(overlap; domain = [0, typemax(Int)]))
-    @test !C.supports_incremental(prepared(P.XCSP3NoOverlap(3;
+    @test !C.supports_incremental(prepared(XCSP3CPE.XCSP3NoOverlap(3;
         origins = V([2, 1, 3]), lengths = [1, 1, 1])))
-    @test !C.supports_incremental(prepared(P.XCSP3Cumulative(6;
+    @test !C.supports_incremental(prepared(XCSP3CPE.XCSP3Cumulative(6;
         origins = V(1:3), lengths = V(4:6), heights = [1, 1, 1], condition = condition(
             :le, 1))))
-    @test !C.supports_incremental(prepared(P.XCSP3Sum(3;
-        coefficients = P.XCSP3Variables(3), condition = condition(:le, 1))))
-    @test !C.supports_incremental(prepared(P.XCSP3Sum(3;
-        condition = condition(:eq, P.XCSP3Position(1)))))
+    @test !C.supports_incremental(prepared(XCSP3CPE.XCSP3Sum(3;
+        coefficients = XCSP3CPE.XCSP3Variables(3), condition = condition(:le, 1))))
+    @test !C.supports_incremental(prepared(XCSP3CPE.XCSP3Sum(3;
+        condition = condition(:eq, XCSP3CPE.XCSP3Position(1)))))
 end

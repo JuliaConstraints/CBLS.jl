@@ -11,7 +11,7 @@ function catalog()
             PerfChecker.ScenarioSpec("cbls-updates-$family";
                 source = joinpath(@__DIR__, "xcsp3_updates.jl"), factory = "XCSP3Updates.make_case",
                 requirements = ["CBLS", "MathOptInterface", "Constraints",
-                    "ConstraintProgrammingExtensions"],
+                    "ConstraintProgrammingExtensions", "XCSP3"],
                 repeatable = true, parameters = Dict("family" => family, "variables" => 48),
                 collectors = [:benchmark, :chairmark, :profile_alloc]))
     end
@@ -53,7 +53,7 @@ function update_profiles()
                  source = @__FILE__, factory = "UpdateProfiles.make_case",
                  fixtures = [joinpath(@__DIR__, "xcsp3_updates.jl")],
                  requirements = ["CBLS", "MathOptInterface", "Constraints",
-                     "ConstraintProgrammingExtensions"],
+                     "ConstraintProgrammingExtensions", "XCSP3"],
                  repeatable = true, parameters = Dict(
                      "family" => family, "blocks" => blocks),
                  collectors = [:profile, :wall_profile])

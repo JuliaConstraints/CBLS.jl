@@ -20,8 +20,8 @@ accepts JuMP variable references. Dimension-independent constraint types share
 the supertype `CBLS.CBLSVectorSet` and convert to the corresponding MOI sets.
 
 Pass the same `Constraints.PenaltyLibrary` to `LocalSearchSolvers.model` and
-`CBLS.Optimizer` with `penalties=library` to share penalty selection. CPE XCSP3
-vector sets can also be posted directly through MOI or JuMP.
+`CBLS.Optimizer` with `penalties=library` to share penalty selection. XCSP3 carrier sets (XCSP3CPEExt)
+can also be posted directly through MOI or JuMP.
 
 See the [documentation](https://JuliaConstraints.github.io/CBLS.jl/dev/) for the
 Penalty migration, examples, shared libraries and repeated solves.

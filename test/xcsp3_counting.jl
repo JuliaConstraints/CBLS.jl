@@ -1,5 +1,8 @@
 @testitem "XCSP3 counting independent exhaustive oracles" tags=[:xcsp3, :moi] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import ConstraintProgrammingExtensions as CPE
     import MathOptInterface as MOI
     import Test: @test, @test_throws
@@ -21,22 +24,22 @@
         (:in, in), (:notin, (x, y) -> x ∉ y))
     for n in (1, 3), (name, op) in operators
         operands = name in (:in, :notin) ?
-                   (CPE.XCSP3Interval(1, 2), CPE.XCSP3ValueSet(Set([0, 2])),
-            CPE.XCSP3ValueSet(Set{Int}())) :
-                   (CPE.XCSP3Constant(2), CPE.XCSP3Variable())
+                   (XCSP3CPE.XCSP3Interval(1, 2), XCSP3CPE.XCSP3ValueSet(Set([0, 2])),
+            XCSP3CPE.XCSP3ValueSet(Set{Int}())) :
+                   (XCSP3CPE.XCSP3Constant(2), XCSP3CPE.XCSP3Variable())
         for operand in operands
-            condition = CPE.XCSP3Condition(name, operand)
-            target_variable = operand isa CPE.XCSP3Variable
+            condition = XCSP3CPE.XCSP3Condition(name, operand)
+            target_variable = operand isa XCSP3CPE.XCSP3Variable
             targets = target_variable ? (0:4) : (nothing,)
-            static_target = operand isa CPE.XCSP3Constant ? operand.value :
-                            operand isa CPE.XCSP3Interval ?
+            static_target = operand isa XCSP3CPE.XCSP3Constant ? operand.value :
+                            operand isa XCSP3CPE.XCSP3Interval ?
                             ((operand.lower):(operand.upper)) :
-                            operand isa CPE.XCSP3ValueSet ? operand.values : nothing
-            for value_spec in (CPE.XCSP3Constants([0, 1]), CPE.XCSP3Constants([1, 1]),
-                CPE.XCSP3Constants(Int[]), CPE.XCSP3Variables(2))
-                set = CPE.XCSP3Count(n; values = value_spec, condition)
+                            operand isa XCSP3CPE.XCSP3ValueSet ? operand.values : nothing
+            for value_spec in (XCSP3CPE.XCSP3Constants([0, 1]), XCSP3CPE.XCSP3Constants([1, 1]),
+                XCSP3CPE.XCSP3Constants(Int[]), XCSP3CPE.XCSP3Variables(2))
+                set = XCSP3CPE.XCSP3Count(n; values = value_spec, condition)
                 f = installed(set)
-                variable_values = value_spec isa CPE.XCSP3Variables
+                variable_values = value_spec isa XCSP3CPE.XCSP3Variables
                 choices = variable_values ? ([0, 1], [1, 1], [2, 0]) : (value_spec.values,)
                 for x in Iterators.product(ntuple(_ -> 0:2, n)...), vals in choices,
                     target in targets
@@ -51,7 +54,7 @@
                 end
             end
             for except in (Int[], [0], [0, 1, 2])
-                f = installed(CPE.XCSP3NValues(n; except, condition))
+                f = installed(XCSP3CPE.XCSP3NValues(n; except, condition))
                 for x in Iterators.product(ntuple(_ -> 0:2, n)...), target in targets
                     rhs = target_variable ? target : static_target
                     assignment = vcat(collect(x), target_variable ? [target] : Int[])
@@ -65,15 +68,15 @@
     end
 
     for n in (1, 3), closed in (false, true), variable_values in (false, true)
-        for occurrence_spec in (CPE.XCSP3Constants([1, 1]),
-            CPE.XCSP3Constants([0:1, 1:3]), CPE.XCSP3Constants(Any[1, 0:2]),
-            CPE.XCSP3Variables(2))
-            value_spec = variable_values ? CPE.XCSP3Variables(2) :
-                         CPE.XCSP3Constants([0, 1])
-            set = CPE.XCSP3Cardinality(
+        for occurrence_spec in (XCSP3CPE.XCSP3Constants([1, 1]),
+            XCSP3CPE.XCSP3Constants([0:1, 1:3]), XCSP3CPE.XCSP3Constants(Any[1, 0:2]),
+            XCSP3CPE.XCSP3Variables(2))
+            value_spec = variable_values ? XCSP3CPE.XCSP3Variables(2) :
+                         XCSP3CPE.XCSP3Constants([0, 1])
+            set = XCSP3CPE.XCSP3Cardinality(
                 n; values = value_spec, occurs = occurrence_spec, closed)
             f = installed(set)
-            variable_occurs = occurrence_spec isa CPE.XCSP3Variables
+            variable_occurs = occurrence_spec isa XCSP3CPE.XCSP3Variables
             choices = variable_values ? ([0, 1], [1, 1], [2, 0]) : ([0, 1],)
             counts = variable_occurs ? ([0, 0], [1, 1], [2, 1], [-1, 1], [3, 3]) :
                      (occurrence_spec.values,)
@@ -97,8 +100,8 @@
         end
     end
     # The backend owns a copy, so caller mutation cannot silently change a model.
-    set = CPE.XCSP3Count(1; values = CPE.XCSP3Constants([1]),
-        condition = CPE.XCSP3Condition(:eq, 1))
+    set = XCSP3CPE.XCSP3Count(1; values = XCSP3CPE.XCSP3Constants([1]),
+        condition = XCSP3CPE.XCSP3Condition(:eq, 1))
     f = installed(set)
     set.values.values[1] = 2
     @test iszero(f([1]))
@@ -107,16 +110,19 @@ end
 @testitem "XCSP3 cardinality defaults to open without changing explicit variants" tags=[
     :xcsp3, :moi] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import ConstraintProgrammingExtensions as CPE
     import MathOptInterface as MOI
     import Test: @test
 
-    default_set = CPE.XCSP3Cardinality(2;
-        values = CPE.XCSP3Constants([0]), occurs = CPE.XCSP3Constants([1]))
-    open_set = CPE.XCSP3Cardinality(2;
-        values = CPE.XCSP3Constants([0]), occurs = CPE.XCSP3Constants([1]), closed = false)
-    closed_set = CPE.XCSP3Cardinality(2;
-        values = CPE.XCSP3Constants([0]), occurs = CPE.XCSP3Constants([1]), closed = true)
+    default_set = XCSP3CPE.XCSP3Cardinality(2;
+        values = XCSP3CPE.XCSP3Constants([0]), occurs = XCSP3CPE.XCSP3Constants([1]))
+    open_set = XCSP3CPE.XCSP3Cardinality(2;
+        values = XCSP3CPE.XCSP3Constants([0]), occurs = XCSP3CPE.XCSP3Constants([1]), closed = false)
+    closed_set = XCSP3CPE.XCSP3Cardinality(2;
+        values = XCSP3CPE.XCSP3Constants([0]), occurs = XCSP3CPE.XCSP3Constants([1]), closed = true)
     @test default_set == open_set
     optimizer = CBLS.Optimizer()
     variables = MOI.add_variables(optimizer, 2)
@@ -135,6 +141,9 @@ end
 
 @testitem "Legacy counting bindings preserve exceptions and operators" tags=[:xcsp3, :moi] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import JuMP
     import MathOptInterface as MOI
     import Test: @test
@@ -175,6 +184,9 @@ end
 
 @testitem "JuMP XCSP3 counting attachment and repeated variable roles" tags=[:xcsp3, :jump] default_imports=false begin
     import CBLS
+    import XCSP3
+    const XCSP3CPE = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    const CBLSXCSP3 = Base.get_extension(CBLS, :CBLSXCSP3Ext)
     import ConstraintProgrammingExtensions as CPE
     import MathOptInterface as MOI
     import JuMP
@@ -186,19 +198,19 @@ end
     JuMP.@variable(model, o[1:2])
     JuMP.@variable(model, k)
     count = JuMP.@constraint(model,
-        [x; v; k] in CPE.XCSP3Count(3;
-            values = CPE.XCSP3Variables(2), condition = CPE.XCSP3Condition(
-                :eq, CPE.XCSP3Variable())))
+        [x; v; k] in XCSP3CPE.XCSP3Count(3;
+            values = XCSP3CPE.XCSP3Variables(2), condition = XCSP3CPE.XCSP3Condition(
+                :eq, XCSP3CPE.XCSP3Variable())))
     distinct = JuMP.@constraint(model,
-        [x; k] in CPE.XCSP3NValues(3;
-            except = [0], condition = CPE.XCSP3Condition(:ge, CPE.XCSP3Variable())))
+        [x; k] in XCSP3CPE.XCSP3NValues(3;
+            except = [0], condition = XCSP3CPE.XCSP3Condition(:ge, XCSP3CPE.XCSP3Variable())))
     cardinality = JuMP.@constraint(model,
-        [x; v; o] in CPE.XCSP3Cardinality(3;
-            values = CPE.XCSP3Variables(2), occurs = CPE.XCSP3Variables(2)))
+        [x; v; o] in XCSP3CPE.XCSP3Cardinality(3;
+            values = XCSP3CPE.XCSP3Variables(2), occurs = XCSP3CPE.XCSP3Variables(2)))
     repeated = JuMP.@constraint(model,
-        [x[1]; x[1]; k] in CPE.XCSP3Count(1;
-            values = CPE.XCSP3Variables(1), condition = CPE.XCSP3Condition(
-                :eq, CPE.XCSP3Variable())))
+        [x[1]; x[1]; k] in XCSP3CPE.XCSP3Count(1;
+            values = XCSP3CPE.XCSP3Variables(1), condition = XCSP3CPE.XCSP3Condition(
+                :eq, XCSP3CPE.XCSP3Variable())))
     # Force MOI.copy_to through the cache and bridges: construction alone would
     # leave unsupported functions undetected until optimize!.
     MOI.Utilities.attach_optimizer(JuMP.backend(model))
