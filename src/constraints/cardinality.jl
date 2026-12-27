@@ -1,9 +1,10 @@
 """
     MOICardinality <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI cardinality carrier with counted-value/count-bound rows in `vals`, closed
+mode in `bool`, and constrained-vector `dimension`. Inputs are retained until
+the MOI insertion boundary copies them. Closed mode disallows unlisted values.
 """
-
 struct MOICardinality{T <: Number, V <: VecOrMat{T}} <: MOI.AbstractVectorSet
     bool::Bool
     vals::V
@@ -18,29 +19,30 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOICardinality)
-    function e(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:bool => set.bool, :vals => set.vals))
-        return error_f(USUAL_CONSTRAINTS[:cardinality])(x; new_kwargs...)
-    end
+    e = Constraints.bind_penalty(Constraints.penalty_f(USUAL_CONSTRAINTS[:cardinality]);
+        bool = set.bool, vals = deepcopy(set.vals))
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV, MOICardinality{eltype(set.vals), typeof(set.vals)}}(cidx)
 end
 
 function Base.copy(set::MOICardinality)
-    return MOICardinality(copy(set.bool), copy(set.vals), copy(set.dimension))
+    return MOICardinality(copy(set.bool), deepcopy(set.vals), copy(set.dimension))
 end
 
 """
-Global constraint ensuring that the number of occurrences of each value in `X` is equal to the corresponding value in `vals`.
+    Cardinality(; vals, bool=false)
+
+Constrain occurrence counts using rows `[value, minimum, maximum]` of `vals`.
+With `bool=false`, unlisted values are allowed; `true` closes the value universe.
+The vector/matrix is retained by reference until model insertion.
 
 ```julia
-@constraint(model, X in Cardinality(vals))
+@constraint(model, X in Cardinality(; vals = [1 0 2; 2 1 3]))
 ```
 """
-
-struct Cardinality{T <: Number, V <: VecOrMat{T}} <: JuMP.AbstractVectorSet
+struct Cardinality{T <: Number, V <: VecOrMat{T}} <: CBLSVectorSet
     bool::Bool
     vals::V
 
@@ -51,9 +53,17 @@ function Cardinality(; vals::VecOrMat{T}, bool::Bool = false) where {T <: Number
     return Cardinality(bool, vals)
 end
 
-JuMP.moi_set(set::Cardinality, dim::Int) = MOICardinality(set.bool, set.vals, dim)
+_moi_set(set::Cardinality, dim::Int) = MOICardinality(set.bool, set.vals, dim)
 
-struct CardinalityOpen{T <: Number, V <: VecOrMat{T}} <: JuMP.AbstractVectorSet
+"""
+    CardinalityOpen(vals)
+    CardinalityOpen(; vals)
+
+Open cardinality constraint with `[value, minimum, maximum]` rows. Equivalent to
+`Cardinality(; vals, bool=false)`; values absent from the table are permitted.
+The constructor retains `vals` rather than copying it.
+"""
+struct CardinalityOpen{T <: Number, V <: VecOrMat{T}} <: CBLSVectorSet
     vals::V
 
     CardinalityOpen(vals) = new{eltype(vals), typeof(vals)}(vals)
@@ -63,9 +73,17 @@ function CardinalityOpen(; vals::VecOrMat{T}) where {T <: Number}
     return CardinalityOpen(vals)
 end
 
-JuMP.moi_set(set::CardinalityOpen, dim::Int) = MOICardinality(false, set.vals, dim)
+_moi_set(set::CardinalityOpen, dim::Int) = MOICardinality(false, set.vals, dim)
 
-struct CardinalityClosed{T <: Number, V <: VecOrMat{T}} <: JuMP.AbstractVectorSet
+"""
+    CardinalityClosed(vals)
+    CardinalityClosed(; vals)
+
+Closed cardinality constraint with `[value, minimum, maximum]` rows. Equivalent
+to `Cardinality(; vals, bool=true)`; assignments must use listed values only.
+The constructor retains `vals` rather than copying it.
+"""
+struct CardinalityClosed{T <: Number, V <: VecOrMat{T}} <: CBLSVectorSet
     vals::V
 
     CardinalityClosed(vals) = new{eltype(vals), typeof(vals)}(vals)
@@ -75,7 +93,7 @@ function CardinalityClosed(; vals::VecOrMat{T}) where {T <: Number}
     return CardinalityClosed(vals)
 end
 
-JuMP.moi_set(set::CardinalityClosed, dim::Int) = MOICardinality(true, set.vals, dim)
+_moi_set(set::CardinalityClosed, dim::Int) = MOICardinality(true, set.vals, dim)
 
 @testitem "Cardinality" tags=[:usual, :constraints, :cardinality] default_imports=false begin
     using CBLS
@@ -92,7 +110,7 @@ JuMP.moi_set(set::CardinalityClosed, dim::Int) = MOICardinality(true, set.vals, 
     @constraint(model, Z in CardinalityClosed(; vals = [2 0 1; 5 1 3; 10 2 3]))
 
     optimize!(model)
-    @info "Cardinality" value.(X) value.(Y) value.(Z)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

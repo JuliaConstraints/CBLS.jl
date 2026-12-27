@@ -1,9 +1,10 @@
 """
     MOICircuit <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI circuit carrier comparing cycle length with `val` using `op`. The backend
+interprets `val=0` as the constrained-vector length. `dimension` is the MOI
+scope size, distinct from the requested cycle-length condition.
 """
-
 struct MOICircuit{F <: Function, T <: Number} <: MOI.AbstractVectorSet
     op::F
     val::T
@@ -20,30 +21,33 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOICircuit)
     val = iszero(set.val) ? length(vars.variables) : set.val
     function e(x; kwargs...)
         new_kwargs = merge(kwargs, Dict(:op => set.op, :val => val))
-        return error_f(USUAL_CONSTRAINTS[:circuit])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:circuit])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV, MOICircuit{typeof(set.op), typeof(set.val)}}(cidx)
 end
 
 function Base.copy(set::MOICircuit)
-    return MOICircuit(copy(set.op), copy(set.val), copy(set.dimension))
+    return MOICircuit(deepcopy(set.op), deepcopy(set.val), copy(set.dimension))
 end
 
 """
-Global constraint ensuring that the values of `X` are a circuit.
+    Circuit(; op=≥, val=0)
+
+Constrain a successor vector using the Constraints.jl circuit penalty and
+cycle-length condition `op(length, val)`. A zero target defaults to the scope
+length during insertion. The constructor stores the callback and target.
 
 ```julia
 @constraint(model, X in Circuit())
 ```
 """
-
-struct Circuit{F <: Function, T <: Number} <: JuMP.AbstractVectorSet
+struct Circuit{F <: Function, T <: Number} <: CBLSVectorSet
     op::F
     val::T
 
@@ -56,7 +60,7 @@ function Circuit(; op::F = ≥, val::T = 0) where {F <: Function, T <: Number}
     return Circuit(op, val)
 end
 
-JuMP.moi_set(set::Circuit, dim_moi::Int) = MOICircuit(set.op, set.val, dim_moi)
+_moi_set(set::Circuit, dim_moi::Int) = MOICircuit(set.op, set.val, dim_moi)
 
 @testitem "Circuit" tags=[:usual, :constraints, :circuit] begin
     using CBLS
@@ -74,7 +78,7 @@ JuMP.moi_set(set::Circuit, dim_moi::Int) = MOICircuit(set.op, set.val, dim_moi)
 
     optimize!(model)
 
-    @info "Circuit" value.(X) value.(Y) value.(Z)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

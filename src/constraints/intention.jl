@@ -3,7 +3,9 @@
 """
     MOIDistDifferent <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI carrier for the four-value distance-difference example. The backend evaluates
+the Constraints.jl `:dist_different` penalty on its variable scope. The default
+dimension is four; this carrier does not validate the dimension on construction.
 """
 struct MOIDistDifferent <: MOI.AbstractVectorSet
     dimension::Int
@@ -19,10 +21,10 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, ::MOIDistDifferent)
     function e(x; kwargs...)
-        return error_f(USUAL_CONSTRAINTS[:dist_different])(x)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:dist_different])(x)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV, MOIDistDifferent}(cidx)
@@ -35,9 +37,9 @@ end
 """
 A constraint ensuring that the distances between marks on the ruler are unique. Specifically, it checks that the distance between `x[1]` and `x[2]`, and the distance between `x[3]` and `x[4]`, are different. This constraint is fundamental in ensuring the validity of a Golomb ruler, where no two pairs of marks should have the same distance between them.
 """
-struct DistDifferent <: JuMP.AbstractVectorSet end
+struct DistDifferent <: CBLSVectorSet end
 
-function JuMP.moi_set(::DistDifferent, dim::Int)
+function _moi_set(::DistDifferent, dim::Int)
     return MOIDistDifferent(dim)
 end
 
@@ -53,7 +55,7 @@ end
     @constraint(model, X in DistDifferent())
 
     optimize!(model)
-    @info "Dist different (intension)" value.(X)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

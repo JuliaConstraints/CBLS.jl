@@ -1,127 +1,133 @@
+"""
+    MOI.add_variable(model::Optimizer)
+    MOI.add_variables(model::Optimizer, n::Int)
+
+Append one or `n` variables to the editable backend model, returning MOI variable
+indices in insertion order and invalidating prior optimization results. A
+negative count throws `ArgumentError`; zero returns an empty vector. Supply
+finite domains before optimization. Edits are forbidden during optimization.
+"""
+@optimizer_edit function MOI.add_variable(model::Optimizer)
+    model.optimized = false
+    model.solver.model = model.backend_model
+    return VI(variable!(model))
+end
+"""
+    MOI.add_variables(model::Optimizer, n::Int)
+
+Append `n` variables with `MOI.add_variable` and return their indices. Reject
+negative counts before insertion. This repeated insertion is not transactional.
+"""
+@optimizer_edit function MOI.add_variables(model::Optimizer, n::Int)
+    n >= 0 || throw(ArgumentError("negative variable count"))
+    return [MOI.add_variable(model) for _ in 1:n]
+end
+
+const NumericBoundSet = Union{MOI.EqualTo{<:Real}, MOI.LessThan{<:Real},
+    MOI.GreaterThan{<:Real}, MOI.Interval{<:Real}}
+const VariableSet = Union{
+    NumericBoundSet, MOI.Integer, MOI.ZeroOne, DiscreteSet{<:Real}, CPE.Domain{<:Real}}
+MOI.supports_constraint(::Optimizer, ::Type{VI}, ::Type{<:VariableSet}) = true
+
+# Keep the selected endpoint in its original type. Mixed-type min/max can
+# round it before the search interval has a chance to round inward.
+_tighten_lower(current, bound) = isnan(bound) || bound > current ? bound : current
+_tighten_upper(current, bound) = isnan(bound) || bound < current ? bound : current
+
+function _representable_interval(::Type{T}, lower, upper) where {T <: AbstractFloat}
+    lo, hi = convert(T, lower), convert(T, upper)
+    lo < lower && (lo = nextfloat(lo))
+    hi > upper && (hi = prevfloat(hi))
+    return lo, hi
+end
 
 """
-    MOI.add_variable(model::Optimizer) = begin
+    _variable_domain(opt, variable, new_set=nothing)
 
-DOCSTRING
+Intersect registered bounds, integrality, and enumerated sets for a variable,
+including an optional pending set without registering it. Return a filtered
+enumeration, integer range, continuous closed-interval domain, or an empty
+vector for inconsistent finite bounds. Return `nothing` for an unbounded domain
+without an enumeration; unbounded integers are never silently truncated.
 """
-MOI.add_variable(model::Optimizer) = VI(variable!(model))
-MOI.add_variables(model::Optimizer, n::Int) = [MOI.add_variable(model) for _ in 1:n]
-
-MOI.supports_constraint(::Optimizer, ::Type{VI}) = true
-
-function MOI.supports_constraint(::Optimizer, ::Type{VI}, ::Type{MOI.EqualTo{T}}
-) where {T <: Real}
-    return true
-end
-
-function MOI.supports_constraint(::Optimizer, ::Type{VI}, ::Type{MOI.Interval{T}}
-) where {T <: Real}
-    return true
-end
-
-function MOI.supports_constraint(::Optimizer, ::Type{VI}, ::Type{MOI.LessThan{T}}
-) where {T <: Real}
-    return true
-end
-
-function MOI.supports_constraint(::Optimizer, ::Type{VI}, ::Type{MOI.GreaterThan{T}}
-) where {T <: Real}
-    return true
-end
-
-function MOI.supports_constraint(
-        ::Optimizer, ::Type{VI}, ::Type{DiscreteSet{T}}) where {T <: Number}
-    true
-end
-
-"""
-    MOI.add_constraint(optimizer::Optimizer, v::VI, set::DiscreteSet{T}) where T <: Number
-
-DOCSTRING
-
-# Arguments:
-- `optimizer`: DESCRIPTION
-- `v`: DESCRIPTION
-- `set`: DESCRIPTION
-"""
-function MOI.add_constraint(optimizer::Optimizer, v::VI, set::DiscreteSet{T}
-) where {T <: Number}
-    vidx = v.value
-    _set_domain!(optimizer, vidx, set.values)
-    return CI{VI, DiscreteSet{T}}(vidx)
-end
-
-function MOI.add_constraint(optimizer::Optimizer, v::VI, lt::MOI.LessThan{T}
-) where {T <: AbstractFloat}
-    vidx = v.value
-    push!(optimizer.compare_vars, vidx)
-    if vidx ∈ optimizer.int_vars
-        d = domain(Int(typemin(Int)), Int(lt.upper))
-    else
-        a = Float64(-floatmax(Float32))
-        d = domain(Interval{Open, Closed}(a, lt.upper))
+function _variable_domain(opt, variable, new_set = nothing)
+    registered = (set for (function_, set) in values(opt.registry)
+    if function_ isa VI && function_.value == variable.value)
+    pending = isnothing(new_set) ? () : (new_set,)
+    lower, upper = -Inf, Inf
+    integer = false
+    enumeration = nothing
+    for set in Iterators.flatten((registered, pending))
+        if set isa Union{MOI.Integer, MOI.ZeroOne}
+            integer = true
+            if set isa MOI.ZeroOne
+                lower, upper = _tighten_lower(lower, 0), _tighten_upper(upper, 1)
+            end
+        elseif set isa Union{CPE.Domain, DiscreteSet}
+            enumeration = isnothing(enumeration) ? collect(set.values) :
+                          intersect(enumeration, set.values)
+        elseif set isa MOI.EqualTo
+            lower, upper = _tighten_lower(lower, set.value),
+            _tighten_upper(upper, set.value)
+        elseif set isa MOI.GreaterThan
+            lower = _tighten_lower(lower, set.lower)
+        elseif set isa MOI.LessThan
+            upper = _tighten_upper(upper, set.upper)
+        elseif set isa MOI.Interval
+            lower, upper = _tighten_lower(lower, set.lower),
+            _tighten_upper(upper, set.upper)
+        end
     end
-    update_domain!(optimizer, vidx, d)
-    return CI{VI, MOI.LessThan{T}}(vidx)
-end
-
-function MOI.add_constraint(optimizer::Optimizer, v::VI, gt::MOI.GreaterThan{T}
-) where {T <: AbstractFloat}
-    vidx = v.value
-    push!(optimizer.compare_vars, vidx)
-    if vidx ∈ optimizer.int_vars
-        d = domain(Int(gt.lower):Int(typemax(Int)))
-    else
-        b = Float64(floatmax(Float32))
-        d = domain(Interval{Closed, Open}(gt.lower, b))
+    if !isnothing(enumeration)
+        filter!(x -> lower <= x <= upper && (!integer || isinteger(x)), enumeration)
+        return integer ? Int.(enumeration) : enumeration
     end
-    update_domain!(optimizer, vidx, d)
-    return CI{VI, MOI.GreaterThan{T}}(vidx)
-end
-
-function MOI.add_constraint(optimizer::Optimizer, v::VI, i::MOI.Interval{T}
-) where {T <: Real}
-    vidx = v.value
-    is_int = MOI.is_valid(optimizer, CI{VI, MOI.Integer}(vidx))
-    d = make_domain(i.lower, i.upper, Val(is_int ? :range : :inter))
-    _set_domain!(optimizer, vidx, d)
-    return CI{VI, MOI.Interval{T}}(vidx)
-end
-
-function MOI.add_constraint(optimizer::Optimizer, v::VI, et::MOI.EqualTo{T}
-) where {T <: Number}
-    vidx = v.value
-    _set_domain!(optimizer, vidx, et.value)
-    return CI{VI, MOI.EqualTo{T}}(vidx)
+    if isfinite(lower) && isfinite(upper)
+        if integer
+            return ceil(Int, lower):floor(Int, upper)
+        end
+        return if lower > upper
+            Float64[]
+        elseif lower == upper
+            [lower]
+        elseif lower isa Rational && upper isa Rational && typeof(lower) === typeof(upper)
+            domain(Intervals.Interval{Intervals.Closed, Intervals.Closed}(lower, upper))
+        elseif lower isa Union{Integer, Rational} && upper isa Union{Integer, Rational} &&
+               (lower isa Rational || upper isa Rational)
+            domain(Intervals.Interval{Intervals.Closed, Intervals.Closed}(
+                Rational{BigInt}(lower), Rational{BigInt}(upper)))
+        else
+            T = float(promote_type(typeof(lower), typeof(upper)))
+            lo, hi = _representable_interval(T, lower, upper)
+            if !(isfinite(lo) && isfinite(hi) && lo <= hi)
+                lo, hi = _representable_interval(BigFloat, lower, upper)
+                isfinite(lo) && isfinite(hi) && lo <= hi ||
+                    throw(ArgumentError("CBLS could not represent a search value within the real bounds."))
+            end
+            domain(Intervals.Interval{Intervals.Closed, Intervals.Closed}(lo, hi))
+        end
+    end
+    # No artificial finite truncation of an unbounded integer domain.
+    return nothing
 end
 
 """
-Binary/Integer variable support
+    _add_constraint_backend!(opt::Optimizer, variable::VI, set::VariableSet)
+
+Apply the intersection of existing variable constraints with `set` to the local
+search domain when finite, record integer/Boolean membership, and return a
+typed constraint index sharing the variable's numeric index. Other overloads
+translate their MOI set into a local-search penalty function and return its
+backend constraint index. The caller owns input validation and MOI registration.
 """
-# MOI.supports_constraint(::Optimizer, ::Type{VI}, ::Type{<:VAR_TYPES}) = true
-MOI.supports_constraint(::Optimizer, ::Type{VI}, ::Type{<:MOI.Integer}) = true
-
-function MOI.add_constraint(optimizer::Optimizer, v::VI, ::MOI.Integer)
-    vidx = v.value
-    push!(optimizer.int_vars, vidx)
-    if vidx ∈ optimizer.compare_vars
-        x = get_variable(optimizer, vidx)
-        _set_domain!(optimizer, vidx, convert(RangeDomain, x.domain))
+function _add_constraint_backend!(opt::Optimizer, variable::VI, set::VariableSet)
+    values = _variable_domain(opt, variable, set)
+    if !isnothing(values)
+        _set_domain!(opt, variable.value, values)
     end
-    return MOI.ConstraintIndex{VI, MOI.Integer}(vidx)
+    set isa Union{MOI.Integer, MOI.ZeroOne} && push!(opt.int_vars, variable.value)
+    return CI{VI, typeof(set)}(variable.value)
 end
-
-# MOI.supports_constraint(::Optimizer, ::Type{VI}, ::Type{<:MOI.ZeroOne}) = true
-
-# function MOI.add_constraint(optimizer::Optimizer, v::VI, ::MOI.ZeroOne)
-#     vidx = v.value
-#     push!(optimizer.int_vars, vidx)
-#     if vidx ∈ optimizer.compare_vars
-#         d = domain(0:1)
-#         _set_domain!(optimizer, vidx, d)
-#     end
-#     return MOI.ConstraintIndex{VI, MOI.ZeroOne}(vidx)
-# end
 
 ## SECTION - Test Items
 @testitem "Variable Index" begin
@@ -134,4 +140,18 @@ end
     # @variable(model, Y[1:4], Bin)
 
     optimize!(model)
+end
+
+@testitem "CPE finite domain" tags=[:cpe, :moi] default_imports=false begin
+    import CBLS
+    import ConstraintProgrammingExtensions as CPE
+    import MathOptInterface as MOI
+    import Test: @test
+
+    optimizer = CBLS.Optimizer()
+    variable = MOI.add_variable(optimizer)
+    set = CPE.Domain(Set([1, 3, 7]))
+    @test MOI.supports_constraint(optimizer, MOI.VariableIndex, typeof(set))
+    MOI.add_constraint(optimizer, variable, set)
+    @test Set(CBLS.LS.get_domain(optimizer.solver, variable.value)) == set.values
 end

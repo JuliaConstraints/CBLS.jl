@@ -4,3 +4,7 @@
 /Manifest.toml
 /docs/Manifest.toml
 /docs/build/
+/perf/Manifest.toml
+/perf/results/
+
+/perf/reports/

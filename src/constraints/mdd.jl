@@ -1,7 +1,9 @@
 """
     MOIMultivaluedDecisionDiagram{L <: ConstraintCommons.AbstractMultivaluedDecisionDiagram} <: AbstractVectorSet
 
-DOCSTRING
+MOI carrier requiring a variable vector to form an accepted path through
+`language::AbstractMultivaluedDecisionDiagram`. Store the diagram and scope
+dimension. Insertion copies the carrier and binds the Constraints.jl MDD penalty.
 """
 struct MOIMultivaluedDecisionDiagram{L <:
                                      ConstraintCommons.AbstractMultivaluedDecisionDiagram} <:
@@ -21,11 +23,11 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIMultivaluedDecisionDiagram)
     function e(x; kwargs...)
         new_kwargs = merge(kwargs, Dict(:language => set.language))
-        return error_f(USUAL_CONSTRAINTS[:mdd])(x; new_kwargs...)
+        return Constraints.penalty_f(USUAL_CONSTRAINTS[:mdd])(x; new_kwargs...)
     end
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV, MOIMultivaluedDecisionDiagram{typeof(set.language)}}(cidx)
@@ -45,7 +47,7 @@ The MDD constraint is a constraint that can be used to model a wide range of pro
 ```
 """
 struct MDDConstraint{L <: ConstraintCommons.AbstractMultivaluedDecisionDiagram} <:
-       JuMP.AbstractVectorSet
+       CBLSVectorSet
     language::L
 
     function MDDConstraint(; language)
@@ -53,7 +55,7 @@ struct MDDConstraint{L <: ConstraintCommons.AbstractMultivaluedDecisionDiagram} 
     end
 end
 
-function JuMP.moi_set(set::MDDConstraint, dim::Int)
+function _moi_set(set::MDDConstraint, dim::Int)
     return MOIMultivaluedDecisionDiagram(set.language, dim)
 end
 
@@ -88,7 +90,7 @@ end
     @constraint(model, X in MDDConstraint(; language = MDD(states)))
 
     optimize!(model)
-    @info "MDD" value.(X)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end

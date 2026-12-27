@@ -1,7 +1,9 @@
 """
     MOISum{F <: Function, T1 <: Number, T2 <: Number, V <: Number} <: MOI.AbstractVectorSet
 
-DOCSTRING
+MOI sum carrier with comparison `op`, optional coefficients `pair_vars`, target
+`val`, and scope dimension. The backend omits empty coefficients and binds the
+stored condition to the Constraints.jl sum penalty.
 """
 struct MOISum{F <: Function, T1 <: Number, T2 <: Number, V <: Vector{T1}} <:
        MOI.AbstractVectorSet
@@ -22,17 +24,18 @@ function MOI.supports_constraint(::Optimizer,
     return true
 end
 
-function MOI.add_constraint(
+function _add_constraint_backend!(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOISum)
-    function e(x; kwargs...)
-        d = if isempty(set.pair_vars)
-            Dict(:op => set.op, :val => set.val)
-        else
-            Dict(:op => set.op, :pair_vars => set.pair_vars, :val => set.val)
-        end
-        new_kwargs = merge(kwargs, d)
-        return error_f(USUAL_CONSTRAINTS[:sum])(x; new_kwargs...)
+    penalty = Constraints.penalty_f(USUAL_CONSTRAINTS[:sum])
+    bound = if isempty(set.pair_vars)
+        Constraints.bind_penalty(penalty; op = set.op, val = set.val)
+    else
+        Constraints.bind_penalty(
+            penalty; op = set.op, val = set.val, pair_vars = set.pair_vars)
     end
+    fixed = isempty(set.pair_vars) || (set.pair_vars isa Vector{Int} &&
+             length(set.pair_vars) == length(vars.variables))
+    e = _IntegerEvaluator(bound, fixed ? bound : nothing)
     cidx = constraint!(optimizer, e, map(x -> x.value, vars.variables))
     return CI{VOV,
         MOISum{
@@ -40,14 +43,15 @@ function MOI.add_constraint(
 end
 
 function Base.copy(set::MOISum)
-    return MOISum(copy(set.op), copy(set.pair_vars), copy(set.val), copy(set.dimension))
+    return MOISum(
+        deepcopy(set.op), deepcopy(set.pair_vars), deepcopy(set.val), copy(set.dimension))
 end
 
 """
 Global constraint ensuring that the sum of the variables in `x` satisfies a given condition.
 """
 struct Sum{F <: Function, T1 <: Number, T2 <: Number, V <: Vector{T1}} <:
-       JuMP.AbstractVectorSet
+       CBLSVectorSet
     op::F
     pair_vars::V
     val::T2
@@ -62,7 +66,7 @@ function Sum(; op = ==, pair_vars = Vector{Number}(), val)
     return Sum(op, pair_vars, val)
 end
 
-function JuMP.moi_set(set::Sum, dim::Int)
+function _moi_set(set::Sum, dim::Int)
     return MOISum(set.op, set.pair_vars, set.val, dim)
 end
 
@@ -80,7 +84,7 @@ end
     @constraint(model, Y in Sum(; op = <=, val = 10))
 
     optimize!(model)
-    @info "Sum" value.(X) value.(Y)
-    termination_status(model)
+    include(joinpath(pkgdir(CBLS), "test", "check_integer_result.jl"))
+    check_integer_result(model)
     @info solution_summary(model)
 end
