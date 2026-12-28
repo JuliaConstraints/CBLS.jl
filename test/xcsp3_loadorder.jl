@@ -22,3 +22,32 @@
         end
     end
 end
+
+@testset "A downstream package can cache the XCSP3 extension" begin
+    mktempdir() do dir
+        # A top-level import alone does not exercise incremental compilation
+        # while another package is being compiled.
+        write(joinpath(dir, "CBLSCacheConsumer.jl"), """
+        module CBLSCacheConsumer
+        import XCSP3, CBLS, JuMP
+        const ext = Base.get_extension(CBLS, :CBLSXCSP3Ext)
+        const carriers = Base.get_extension(XCSP3, :XCSP3CPEExt)
+        @assert ext.XCSP3CPE === carriers
+        end
+        """)
+        code = """
+        pushfirst!(LOAD_PATH, $(repr(dir)))
+        import CBLSCacheConsumer as consumer
+        ext = consumer.ext
+        @assert ext === Base.get_extension(consumer.CBLS, :CBLSXCSP3Ext)
+        set = consumer.carriers.XCSP3AllDifferent(2)
+        optimizer = ext.Optimizer(; communication = Val(:local))
+        @assert ext.MOI.supports_constraint(optimizer, ext.VOV, typeof(set))
+        """
+        julia = Base.julia_cmd()
+        project = Base.active_project()
+        for mode in ("yes", "strict")
+            @test success(`$julia --startup-file=no --project=$project --compiled-modules=$mode -e $code`)
+        end
+    end
+end
