@@ -41,7 +41,8 @@ end
         ext = consumer.ext
         @assert ext === Base.get_extension(consumer.CBLS, :CBLSXCSP3Ext)
         set = consumer.carriers.XCSP3AllDifferent(2)
-        @assert ext.MOI.supports_constraint(ext.Optimizer(), ext.VOV, typeof(set))
+        optimizer = ext.Optimizer(; communication = Val(:local))
+        @assert ext.MOI.supports_constraint(optimizer, ext.VOV, typeof(set))
         """
         julia = Base.julia_cmd()
         project = Base.active_project()
