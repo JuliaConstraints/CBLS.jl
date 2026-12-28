@@ -13,22 +13,19 @@ using CBLS: Optimizer, VOV, CI, constraint!, _IntegerEvaluator, _exception_param
 import CBLS: _semantic_penalty, _add_constraint_backend!, _selected_constraint_vars,
              _prepare_constraint_domains!
 
-# The XCSP3 carriers live in XCSP3CPEExt. Cross-extension type references
-# cannot be resolved while this extension is being precompiled (the
-# precompile worker restricts which extensions may load), so the carrier
-# binding and the method definitions are deferred to __init__. At runtime
-# CBLSXCSP3Ext declares one more trigger than XCSP3CPEExt, and Julia loads
-# extensions with the fewest triggers first, so the carriers are always
-# present here regardless of package load order.
-function __init__()
-    carriers = Base.get_extension(XCSP3, :XCSP3CPEExt)
-    carriers === nothing && error(
-        "CBLSXCSP3Ext requires XCSP3CPEExt: load ConstraintProgrammingExtensions and MathOptInterface together with XCSP3")
-    @eval const XCSP3CPE = $carriers
-    for file in ("xcsp3.jl", "xcsp3_core.jl", "penalty_selection.jl")
-        @eval include(joinpath($(@__DIR__), "cbls", $file))
+# Resolve the carrier module before defining methods. During incremental
+# compilation Julia can restrict automatic loading of nested extensions.
+const XCSP3CPE = let ext = Base.get_extension(XCSP3, :XCSP3CPEExt)
+    if isnothing(ext)
+        name = "XCSP3CPEExt"
+        Base.require(Base.PkgId(Base.uuid5(Base.PkgId(XCSP3).uuid, name), name))
+    else
+        ext
     end
-    return nothing
 end
+
+include("cbls/xcsp3.jl")
+include("cbls/xcsp3_core.jl")
+include("cbls/penalty_selection.jl")
 
 end
